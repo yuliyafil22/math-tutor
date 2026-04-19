@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from database import supabase
-from models import *
+from .database import supabase
+from .models import *
 import openai
 import os
 import json
