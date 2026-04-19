@@ -1,14 +1,12 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from database import supabase
-from models import *
-import openai
+from openai import OpenAI
 import os
 import json
 import re
 from dotenv import load_dotenv
+from typing import List, Optional
 
-# Загрузка переменных окружения
 load_dotenv()
 
 app = FastAPI()
@@ -16,13 +14,14 @@ app = FastAPI()
 # CORS настройки (для доступа с фронтенда)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # На время разработки, потом ограничить
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-openai.api_key = os.getenv("OPENAI_API_KEY")
+# --- Инициализация клиента OpenAI ---
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # ==================== ВРЕМЕННЫЕ ДАННЫЕ (пока нет таблиц в Supabase) ====================
 MOCK_TOPICS = [
@@ -48,16 +47,18 @@ def read_root():
 @app.get("/topics")
 async def get_topics(user_id: str = "test_user"):
     """Получить все темы с прогрессом пользователя"""
-    # заменить на реальные данные из Supabase
     return MOCK_TOPICS
 
 
-@app.post("/explain", response_model=ExplainResponse)
-async def explain_topic(request: ExplainRequest):
+@app.post("/explain")
+async def explain_topic(request: dict):
     """Генерация объяснения темы через OpenAI"""
-    prompt = f"""
+    try:
+        topic_title = request.get("topic_title", "")
+
+        prompt = f"""
 Ты — терпеливый репетитор математики для 4 класса.
-Объясни тему: {request.topic_title}
+Объясни тему: {topic_title}
 
 Правила:
 1. Говори просто, как с ребенком
@@ -68,30 +69,24 @@ async def explain_topic(request: ExplainRequest):
 Верни ТОЛЬКО JSON без пояснений:
 {{"explanation": "текст объяснения", "examples": ["пример 1", "пример 2"]}}
 """
-    try:
-        response = openai.ChatCompletion.create(
+        response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.5,
-            max_tokens=1000
+            max_tokens=800
         )
+
         result_text = response.choices[0].message.content
-        # Извлекаем JSON из ответа
         json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
         if json_match:
             result = json.loads(json_match.group())
-            return ExplainResponse(**result)
+            return result
         else:
-            return ExplainResponse(
-                explanation=result_text,
-                examples=["Пример 1: 123 + 456 = 579", "Пример 2: 789 + 234 = 1023"]
-            )
+            return {"explanation": result_text, "examples": []}
+
     except Exception as e:
-        print(f"OpenAI error: {e}")
-        return ExplainResponse(
-            explanation=f"Объяснение темы '{request.topic_title}' временно недоступно. Попробуй позже!",
-            examples=["Попробуй решить: 12 + 34 = 46", "Или: 56 + 78 = 134"]
-        )
+        print(f"OpenAI error in /explain: {e}")
+        return {"explanation": f"Объяснение темы временно недоступно", "examples": []}
 
 
 @app.post("/generate-tests")
@@ -100,8 +95,6 @@ async def generate_tests(request: dict):
     try:
         topic_title = request.get("topic_title", "")
         num_questions = request.get("num_questions", 5)
-
-        print(f"Generating {num_questions} tests for: {topic_title}")
 
         prompt = f"""
 Сгенерируй {num_questions} тестов для 4 класса по теме: {topic_title}
@@ -114,7 +107,7 @@ async def generate_tests(request: dict):
     ]
 }}
 """
-        response = openai.ChatCompletion.create(
+        response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
@@ -122,10 +115,6 @@ async def generate_tests(request: dict):
         )
 
         result_text = response.choices[0].message.content
-        print(f"OpenAI response: {result_text[:200]}...")
-
-        # Извлекаем JSON
-        import re
         json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
         if json_match:
             result = json.loads(json_match.group())
@@ -134,62 +123,57 @@ async def generate_tests(request: dict):
             # fallback тесты
             return {
                 "questions": [
-                    {"type": "choice", "text": f"Что такое {topic_title}? Пример 1", "options": ["A", "B", "C", "D"],
-                     "correct": "A"},
-                    {"type": "number", "text": f"Реши пример по теме {topic_title}", "correct": 42}
+                    {"type": "choice", "text": "25 + 37 = ?", "options": ["52", "62", "72", "42"], "correct": "62"},
+                    {"type": "choice", "text": "123 + 456 = ?", "options": ["579", "569", "589", "599"],
+                     "correct": "579"},
+                    {"type": "number", "text": "100 - 45 = ?", "correct": 55}
                 ]
             }
+
     except Exception as e:
-        print(f"Error in generate-tests: {str(e)}")
-        # Возвращаем fallback тесты вместо ошибки 500
+        print(f"OpenAI error in /generate-tests: {e}")
         return {
             "questions": [
                 {"type": "choice", "text": "25 + 37 = ?", "options": ["52", "62", "72", "42"], "correct": "62"},
-                {"type": "choice", "text": "123 + 456 = ?", "options": ["579", "569", "589", "599"], "correct": "579"},
                 {"type": "number", "text": "100 - 45 = ?", "correct": 55}
             ]
         }
 
-@app.post("/submit-test", response_model=SubmitTestResponse)
-async def submit_test(request: SubmitTestRequest):
+
+@app.post("/submit-test")
+async def submit_test(request: dict):
     """Проверка результатов теста"""
-    # Простая логика подсчета (заменить на реальную)
-    correct = sum(1 for a in request.answers if a.get("is_correct", False))
-    total = len(request.answers)
-    score = int(correct / total * 100) if total > 0 else 0
+    answers = request.get("answers", [])
+    correct_count = sum(1 for a in answers if a.get("is_correct", False))
+    total = len(answers)
+    score = int(correct_count / total * 100) if total > 0 else 0
 
     if score >= 80:
-        return SubmitTestResponse(
-            passed=True,
-            score=score,
-            message="🎉 Поздравляю! Ты отлично справился с темой! Переходи к следующей.",
-            next_action="next_topic"
-        )
+        return {
+            "passed": True,
+            "score": score,
+            "message": "🎉 Поздравляю! Ты отлично справился с темой! Переходи к следующей.",
+            "next_action": "next_topic"
+        }
     else:
-        return SubmitTestResponse(
-            passed=False,
-            score=score,
-            message=f"📚 Ты набрал {score}%. Давай попробуем еще раз! Я сгенерирую новые вопросы.",
-            next_action="repeat_tests"
-        )
+        return {
+            "passed": False,
+            "score": score,
+            "message": f"📚 Ты набрал {score}%. Давай попробуем еще раз! Я сгенерирую новые вопросы.",
+            "next_action": "repeat_tests"
+        }
 
 
 @app.post("/chat")
 async def chat_with_ai(request: dict):
     """Диалог с AI по теме"""
-    import traceback
-
     try:
         topic_title = request.get("topic_title", "")
         question = request.get("question", "")
         explanation = request.get("explanation", "")
 
-        print("=" * 50)
-        print(f"📨 CHAT REQUEST")
-        print(f"Topic: {topic_title}")
-        print(f"Question: {question}")
-        print(f"OpenAI API Key: {'✅ есть' if openai.api_key else '❌ НЕТ!'}")
-        print(f"OpenAI API Key starts: {openai.api_key[:15] if openai.api_key else 'None'}...")
+        print(f"📨 CHAT REQUEST - Topic: {topic_title}, Question: {question}")
+        print(f"🔑 OpenAI API Key exists: {bool(os.getenv('OPENAI_API_KEY'))}")
 
         prompt = f"""
 Ты — терпеливый репетитор математики для 4 класса.
@@ -201,9 +185,7 @@ async def chat_with_ai(request: dict):
 
 Ответь дружелюбно, коротко, понятно. Используй аналогии. В конце спроси: "Теперь понятнее? Хочешь спросить еще что-то?"
 """
-        print(f"📤 Sending prompt to OpenAI (length: {len(prompt)})")
-
-        response = openai.ChatCompletion.create(
+        response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.6,
@@ -216,7 +198,6 @@ async def chat_with_ai(request: dict):
 
     except Exception as e:
         print(f"❌ CHAT ERROR: {str(e)}")
-        print(traceback.format_exc())
         return {"answer": f"Извини, ошибка: {str(e)[:100]}"}
 
 
