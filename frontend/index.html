@@ -1,10 +1,570 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Title</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐼 Math Tutor — AI-репетитор по математике</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        /* Main card */
+        .main-card {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            margin-bottom: 30px;
+        }
+
+        /* Topics grid */
+        .topics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .topic-card {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+
+        .topic-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            border-color: #667eea;
+        }
+
+        .topic-card.completed {
+            background: #d4edda;
+            border-color: #28a745;
+        }
+
+        .topic-card h3 {
+            font-size: 1rem;
+            margin-bottom: 5px;
+            color: #333;
+        }
+
+        .topic-card p {
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        .topic-status {
+            font-size: 0.7rem;
+            margin-top: 8px;
+        }
+
+        /* Chat area */
+        .chat-area {
+            background: #f8f9fa;
+            border-radius: 16px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .chat-messages {
+            height: 300px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding: 10px;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .message-content {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 18px;
+            font-size: 0.9rem;
+        }
+
+        .message.user .message-content {
+            background: #667eea;
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.bot .message-content {
+            background: white;
+            color: #333;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+
+        .chat-input {
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 25px;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .chat-input button {
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .chat-input button:hover {
+            background: #5a67d8;
+            transform: scale(1.02);
+        }
+
+        /* Loading */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Progress */
+        .progress-bar {
+            background: #e0e0e0;
+            border-radius: 10px;
+            height: 10px;
+            margin: 20px 0;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            background: #28a745;
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.5s ease;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 12px;
+            text-align: center;
+            flex: 1;
+            min-width: 100px;
+        }
+
+        .stat-card .number {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-card .label {
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 { font-size: 1.8rem; }
+            .main-card { padding: 20px; }
+            .topics-grid { grid-template-columns: 1fr; }
+        }
+    </style>
 </head>
 <body>
+    <div class="container">
+        <div class="header">
+            <h1>🐼 Math Tutor</h1>
+            <p>Твой персональный AI-репетитор по математике</p>
+        </div>
 
+        <div class="main-card">
+            <!-- Статистика -->
+            <div class="stats" id="stats">
+                <div class="stat-card">
+                    <div class="number" id="stat-total">0</div>
+                    <div class="label">Всего тем</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number" id="stat-completed">0</div>
+                    <div class="label">Пройдено</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number" id="stat-progress">0</div>
+                    <div class="label">Прогресс</div>
+                </div>
+            </div>
+
+            <!-- Прогресс бар -->
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+            </div>
+
+            <!-- Список тем -->
+            <h3>📚 Темы для изучения</h3>
+            <div class="topics-grid" id="topics-grid">
+                <div class="loading" style="margin: 20px auto;"></div>
+            </div>
+
+            <!-- Чат с AI -->
+            <div class="chat-area">
+                <h3>💬 Спроси у AI-репетитора</h3>
+                <div class="chat-messages" id="chat-messages">
+                    <div class="message bot">
+                        <div class="message-content">
+                            Привет! Я твой AI-репетитор по математике. Выбери тему выше или задай любой вопрос! 😊
+                        </div>
+                    </div>
+                </div>
+                <div class="chat-input">
+                    <input type="text" id="question-input" placeholder="Задай вопрос по математике..." onkeypress="if(event.key==='Enter') askQuestion()">
+                    <button onclick="askQuestion()">Отправить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Конфигурация
+        const API_URL = 'https://math-tutor-nqy3.onrender.com';
+
+        // Состояние
+        let topics = [];
+        let currentTopic = null;
+        let currentExplanation = '';
+        let currentTests = [];
+
+        // Загрузка тем при старте
+        async function loadTopics() {
+            try {
+                const response = await fetch(`${API_URL}/topics?user_id=test`);
+                topics = await response.json();
+                renderTopics();
+                updateStats();
+            } catch (error) {
+                console.error('Ошибка загрузки тем:', error);
+                document.getElementById('topics-grid').innerHTML = '<p>❌ Ошибка загрузки тем</p>';
+            }
+        }
+
+        // Отображение тем
+        function renderTopics() {
+            const container = document.getElementById('topics-grid');
+            container.innerHTML = '';
+
+            // Временные данные о прогрессе (позже из Supabase)
+            const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+
+            topics.forEach(topic => {
+                const isCompleted = completedTopics.includes(topic.id);
+                const card = document.createElement('div');
+                card.className = `topic-card ${isCompleted ? 'completed' : ''}`;
+                card.onclick = () => selectTopic(topic);
+                card.innerHTML = `
+                    <h3>${topic.title}</h3>
+                    <p>${topic.description || 'Изучи тему и пройди тест'}</p>
+                    <div class="topic-status">${isCompleted ? '✅ Пройдено' : '📖 Доступно'}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // Выбор темы
+        async function selectTopic(topic) {
+            currentTopic = topic;
+
+            // Показываем загрузку
+            addMessage('bot', '🤔 Генерирую объяснение темы...');
+
+            try {
+                const response = await fetch(`${API_URL}/explain`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        topic_id: topic.id,
+                        topic_title: topic.title
+                    })
+                });
+
+                const data = await response.json();
+                currentExplanation = data.explanation;
+
+                addMessage('bot', `📖 **${topic.title}**\n\n${data.explanation}\n\n${data.examples ? '📝 **Примеры:**\n' + data.examples.join('\n') : ''}`);
+
+                // Добавляем кнопки действий
+                addActionButtons();
+
+            } catch (error) {
+                console.error('Ошибка:', error);
+                addMessage('bot', '❌ Не удалось загрузить объяснение темы. Попробуй позже.');
+            }
+        }
+
+        // Кнопки действий после объяснения
+        function addActionButtons() {
+            const messagesDiv = document.getElementById('chat-messages');
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'message bot';
+            actionsDiv.id = 'action-buttons';
+            actionsDiv.innerHTML = `
+                <div class="message-content">
+                    <button onclick="repeatExplanation()" style="margin-right:10px;padding:8px16px;background:#667eea;color:white;border:none;border-radius:20px;cursor:pointer;">🔄 Повторить объяснение</button>
+                    <button onclick="startTest()" style="padding:8px16px;background:#28a745;color:white;border:none;border-radius:20px;cursor:pointer;">✅ Перейти к тесту</button>
+                </div>
+            `;
+            messagesDiv.appendChild(actionsDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Повторить объяснение
+        async function repeatExplanation() {
+            const buttonsDiv = document.getElementById('action-buttons');
+            if (buttonsDiv) buttonsDiv.remove();
+
+            addMessage('bot', '🔄 Повторяю объяснение...');
+            await selectTopic(currentTopic);
+        }
+
+        // Начать тест
+        async function startTest() {
+            const buttonsDiv = document.getElementById('action-buttons');
+            if (buttonsDiv) buttonsDiv.remove();
+
+            addMessage('bot', '📝 Генерирую тест...');
+
+            try {
+                const response = await fetch(`${API_URL}/generate-tests`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        topic_id: currentTopic.id,
+                        topic_title: currentTopic.title,
+                        num_questions: 5
+                    })
+                });
+
+                const data = await response.json();
+                currentTests = data.questions || [];
+                displayTest();
+
+            } catch (error) {
+                console.error('Ошибка:', error);
+                addMessage('bot', '❌ Не удалось сгенерировать тест');
+            }
+        }
+
+        // Отображение теста
+        function displayTest() {
+            let testHtml = '📝 **Тест по теме**\n\n';
+            currentTests.forEach((q, idx) => {
+                testHtml += `**${idx + 1}. ${q.text}**\n`;
+                if (q.options) {
+                    q.options.forEach(opt => {
+                        testHtml += `   ○ ${opt}\n`;
+                    });
+                }
+                testHtml += '\n';
+            });
+            testHtml += '\n✏️ Отвечай по очереди, я проверю!';
+
+            addMessage('bot', testHtml);
+            addMessage('bot', '💡 Напиши свой ответ на первый вопрос в чат!');
+
+            // Сохраняем индекс текущего вопроса
+            window.currentQuestionIndex = 0;
+            window.userAnswers = [];
+        }
+
+        // Задать вопрос AI
+        async function askQuestion() {
+            const input = document.getElementById('question-input');
+            const question = input.value.trim();
+
+            if (!question) return;
+
+            addMessage('user', question);
+            input.value = '';
+
+            // Проверяем, отвечает ли пользователь на тест
+            if (window.currentQuestionIndex !== undefined && window.currentQuestionIndex < currentTests.length) {
+                // Это ответ на тест
+                window.userAnswers.push({
+                    question: currentTests[window.currentQuestionIndex].text,
+                    answer: question,
+                    is_correct: checkAnswer(currentTests[window.currentQuestionIndex], question)
+                });
+
+                window.currentQuestionIndex++;
+
+                if (window.currentQuestionIndex >= currentTests.length) {
+                    // Тест закончен, проверяем результаты
+                    await submitTestResults();
+                } else {
+                    addMessage('bot', `✅ Принято! Теперь вопрос ${window.currentQuestionIndex + 1}: ${currentTests[window.currentQuestionIndex].text}`);
+                }
+                return;
+            }
+
+            // Обычный вопрос к AI
+            addMessage('bot', '🤔 Думаю...');
+
+            try {
+                const response = await fetch(`${API_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        topic_id: currentTopic?.id || 1,
+                        topic_title: currentTopic?.title || 'Математика',
+                        question: question,
+                        explanation: currentExplanation
+                    })
+                });
+
+                const data = await response.json();
+
+                // Удаляем сообщение "Думаю..."
+                const messagesDiv = document.getElementById('chat-messages');
+                messagesDiv.removeChild(messagesDiv.lastChild);
+
+                addMessage('bot', data.answer);
+
+            } catch (error) {
+                console.error('Ошибка:', error);
+                const messagesDiv = document.getElementById('chat-messages');
+                if (messagesDiv.lastChild?.textContent?.includes('Думаю')) {
+                    messagesDiv.removeChild(messagesDiv.lastChild);
+                }
+                addMessage('bot', '❌ Ошибка соединения. Попробуй позже.');
+            }
+        }
+
+        // Проверка ответа
+        function checkAnswer(question, userAnswer) {
+            if (question.type === 'number') {
+                return parseInt(userAnswer) === question.correct;
+            } else if (question.type === 'choice') {
+                return userAnswer.trim().toUpperCase() === question.correct.toUpperCase();
+            }
+            return false;
+        }
+
+        // Отправка результатов теста
+        async function submitTestResults() {
+            const correctCount = window.userAnswers.filter(a => a.is_correct).length;
+            const score = Math.round(correctCount / currentTests.length * 100);
+
+            addMessage('bot', `📊 **Результат теста:** ${correctCount}/${currentTests.length} (${score}%)`);
+
+            if (score >= 80) {
+                addMessage('bot', '🎉 **Поздравляю! Ты отлично справился!** Тема пройдена!');
+
+                // Сохраняем прогресс
+                const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+                if (!completed.includes(currentTopic.id)) {
+                    completed.push(currentTopic.id);
+                    localStorage.setItem('completedTopics', JSON.stringify(completed));
+                    updateStats();
+                    renderTopics();
+                }
+            } else {
+                addMessage('bot', '📚 **Хорошая попытка!** Давай попробуем еще раз. Я сгенерирую новый тест.');
+                await startTest();
+            }
+
+            // Сбрасываем состояние теста
+            window.currentQuestionIndex = undefined;
+            window.userAnswers = undefined;
+            currentTests = [];
+        }
+
+        // Добавление сообщения в чат
+        function addMessage(sender, text) {
+            const messagesDiv = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            messageDiv.innerHTML = `<div class="message-content">${text.replace(/\n/g, '<br>')}</div>`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Обновление статистики
+        function updateStats() {
+            const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+            const total = topics.length;
+            const completedCount = completed.length;
+            const progress = total > 0 ? Math.round(completedCount / total * 100) : 0;
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-completed').textContent = completedCount;
+            document.getElementById('stat-progress').textContent = `${progress}%`;
+            document.getElementById('progress-fill').style.width = `${progress}%`;
+        }
+
+        // Инициализация
+        loadTopics();
+    </script>
 </body>
 </html>
