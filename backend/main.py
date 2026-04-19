@@ -6,10 +6,14 @@ import openai
 import os
 import json
 import re
+from dotenv import load_dotenv
+
+# Загрузка переменных окружения
+load_dotenv()
 
 app = FastAPI()
 
-# CORS для Vercel (добавь свой домен позже)
+# CORS настройки (для доступа с фронтенда)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # На время разработки, потом ограничить
@@ -20,9 +24,7 @@ app.add_middleware(
 
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
-# ==================== ВРЕМЕННЫЕ ДАННЫЕ (пока нет таблиц) ====================
-# Временные данные, заменить после настройки Supabase
-
+# ==================== ВРЕМЕННЫЕ ДАННЫЕ (пока нет таблиц в Supabase) ====================
 MOCK_TOPICS = [
     {"id": 1, "class_num": 4, "title": "Сложение многозначных чисел столбиком",
      "description": "Научимся складывать большие числа", "order_num": 1},
@@ -30,20 +32,23 @@ MOCK_TOPICS = [
      "description": "Научимся вычитать большие числа", "order_num": 2},
     {"id": 3, "class_num": 4, "title": "Умножение на однозначное число", "description": "Умножаем в столбик",
      "order_num": 3},
+    {"id": 4, "class_num": 4, "title": "Деление на однозначное число", "description": "Делим с остатком и без",
+     "order_num": 4},
 ]
+
+
+# ==================== КОРНЕВОЙ ЭНДПОИНТ ====================
+@app.get("/")
+def read_root():
+    return {"status": "ok", "message": "Math Tutor API is running"}
 
 
 # ==================== ЭНДПОИНТЫ ====================
 
-@app.get("/")
-async def root():
-    return {"message": "Math Tutor API is running! 🐼"}
-
-
 @app.get("/topics")
 async def get_topics(user_id: str = "test_user"):
     """Получить все темы с прогрессом пользователя"""
-    # Временные данные, заменить после настройки Supabase
+    # заменить на реальные данные из Supabase
     return MOCK_TOPICS
 
 
@@ -179,6 +184,7 @@ async def chat_with_ai(request: ChatRequest):
         return ChatResponse(answer="Извини, я временно не могу ответить. Попробуй еще раз!")
 
 
+# ==================== ЗАПУСК ====================
 if __name__ == "__main__":
     import uvicorn
 
