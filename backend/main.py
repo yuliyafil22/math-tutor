@@ -174,31 +174,50 @@ async def submit_test(request: SubmitTestRequest):
         )
 
 
-@app.post("/chat", response_model=ChatResponse)
-async def chat_with_ai(request: ChatRequest):
+@app.post("/chat")
+async def chat_with_ai(request: dict):
     """Диалог с AI по теме"""
-    prompt = f"""
+    import traceback
+
+    try:
+        topic_title = request.get("topic_title", "")
+        question = request.get("question", "")
+        explanation = request.get("explanation", "")
+
+        print("=" * 50)
+        print(f"📨 CHAT REQUEST")
+        print(f"Topic: {topic_title}")
+        print(f"Question: {question}")
+        print(f"OpenAI API Key: {'✅ есть' if openai.api_key else '❌ НЕТ!'}")
+        print(f"OpenAI API Key starts: {openai.api_key[:15] if openai.api_key else 'None'}...")
+
+        prompt = f"""
 Ты — терпеливый репетитор математики для 4 класса.
-Сейчас ребенок изучает тему: {request.topic_title}
+Сейчас ребенок изучает тему: {topic_title}
 
-Вот объяснение по теме (для контекста): {request.explanation[:500] if request.explanation else 'Нет'}
+Вот объяснение по теме (для контекста): {explanation[:500] if explanation else 'Нет'}
 
-Ребенок спрашивает: "{request.question}"
+Ребенок спрашивает: "{question}"
 
 Ответь дружелюбно, коротко, понятно. Используй аналогии. В конце спроси: "Теперь понятнее? Хочешь спросить еще что-то?"
 """
-    try:
+        print(f"📤 Sending prompt to OpenAI (length: {len(prompt)})")
+
         response = openai.ChatCompletion.create(
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.6,
             max_tokens=500
         )
+
         answer = response.choices[0].message.content
-        return ChatResponse(answer=answer)
+        print(f"✅ AI response received: {answer[:100]}...")
+        return {"answer": answer}
+
     except Exception as e:
-        print(f"Chat error: {e}")
-        return ChatResponse(answer="Извини, я временно не могу ответить. Попробуй еще раз!")
+        print(f"❌ CHAT ERROR: {str(e)}")
+        print(traceback.format_exc())
+        return {"answer": f"Извини, ошибка: {str(e)[:100]}"}
 
 
 # ==================== ЗАПУСК ====================
