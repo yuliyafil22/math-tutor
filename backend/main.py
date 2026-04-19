@@ -94,11 +94,17 @@ async def explain_topic(request: ExplainRequest):
         )
 
 
-@app.post("/generate-tests", response_model=GenerateTestsResponse)
-async def generate_tests(request: GenerateTestsRequest):
+@app.post("/generate-tests")
+async def generate_tests(request: dict):
     """Генерация тестов по теме через OpenAI"""
-    prompt = f"""
-Сгенерируй {request.num_questions} тестов для 4 класса по теме: {request.topic_title}
+    try:
+        topic_title = request.get("topic_title", "")
+        num_questions = request.get("num_questions", 5)
+
+        print(f"Generating {num_questions} tests for: {topic_title}")
+
+        prompt = f"""
+Сгенерируй {num_questions} тестов для 4 класса по теме: {topic_title}
 
 Верни ТОЛЬКО JSON в формате:
 {{
@@ -108,30 +114,41 @@ async def generate_tests(request: GenerateTestsRequest):
     ]
 }}
 """
-    try:
         response = openai.ChatCompletion.create(
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
             max_tokens=800
         )
+
         result_text = response.choices[0].message.content
+        print(f"OpenAI response: {result_text[:200]}...")
+
+        # Извлекаем JSON
+        import re
         json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
         if json_match:
             result = json.loads(json_match.group())
-            return GenerateTestsResponse(**result)
+            return result
         else:
-            return GenerateTestsResponse(questions=[
+            # fallback тесты
+            return {
+                "questions": [
+                    {"type": "choice", "text": f"Что такое {topic_title}? Пример 1", "options": ["A", "B", "C", "D"],
+                     "correct": "A"},
+                    {"type": "number", "text": f"Реши пример по теме {topic_title}", "correct": 42}
+                ]
+            }
+    except Exception as e:
+        print(f"Error in generate-tests: {str(e)}")
+        # Возвращаем fallback тесты вместо ошибки 500
+        return {
+            "questions": [
                 {"type": "choice", "text": "25 + 37 = ?", "options": ["52", "62", "72", "42"], "correct": "62"},
                 {"type": "choice", "text": "123 + 456 = ?", "options": ["579", "569", "589", "599"], "correct": "579"},
-            ])
-    except Exception as e:
-        print(f"OpenAI error: {e}")
-        return GenerateTestsResponse(questions=[
-            {"type": "choice", "text": "25 + 37 = ?", "options": ["52", "62", "72", "42"], "correct": "62"},
-            {"type": "number", "text": "100 - 45 = ?", "correct": 55},
-        ])
-
+                {"type": "number", "text": "100 - 45 = ?", "correct": 55}
+            ]
+        }
 
 @app.post("/submit-test", response_model=SubmitTestResponse)
 async def submit_test(request: SubmitTestRequest):
