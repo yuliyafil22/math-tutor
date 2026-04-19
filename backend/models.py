@@ -11,8 +11,8 @@ class Topic(BaseModel):
     score: int = 0
 
 class ExplainRequest(BaseModel):
-    topic_id: int
     topic_title: str
+    topic_id: Optional[int] = None   # сделали необязательным
 
 class ExplainResponse(BaseModel):
     explanation: str
