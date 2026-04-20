@@ -416,6 +416,17 @@
         let isListening = false;
         let recognition = null;
 
+        // Объекты для примеров (10+ разных предметов)
+        const analogyItems = [
+            'конфет', 'яблок', 'апельсинов', 'мячей', 'книг', 'карандашей',
+            'машинок', 'кубиков', 'наклеек', 'звёздочек', 'солдатиков',
+            'конструкторов', 'пицц', 'печений', 'шоколадок'
+        ];
+
+        function getRandomItem() {
+            return analogyItems[Math.floor(Math.random() * analogyItems.length)];
+        }
+
         // Инициализация голосового распознавания
         function initSpeechRecognition() {
             if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
@@ -489,22 +500,12 @@
             btn.innerHTML = '🎤 Голосовой ввод';
         }
 
-        // Объекты для примеров (10+ разных предметов)
-        const analogyItems = [
-            'конфет', 'яблок', 'апельсинов', 'мячей', 'книг', 'карандашей',
-            'машинок', 'кубиков', 'наклеек', 'звёздочек', 'солдатиков',
-            'конструкторов', 'пицц', 'печений', 'шоколадок'
-        ];
-
-        function getRandomItem() {
-            return analogyItems[Math.floor(Math.random() * analogyItems.length)];
-        }
-
         // Загрузка тем из Supabase
         async function loadTopics() {
             try {
                 const response = await fetch(`${API_URL}/topics?user_id=test`);
                 topics = await response.json();
+                console.log('Получено тем:', topics.length);
                 renderTopics();
                 updateStats();
             } catch (error) {
@@ -523,36 +524,48 @@
             // Разбиваем по классам
             const topicsByClass = {};
             topics.forEach(topic => {
-                if (!topicsByClass[topic.class]) topicsByClass[topic.class] = [];
-                topicsByClass[topic.class].push(topic);
+                const classNum = topic.class_num;
+                if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
+                topicsByClass[classNum].push(topic);
             });
 
-            for (let classNum = 1; classNum <= 4; classNum++) {
-                if (topicsByClass[classNum]) {
-                    const classDiv = document.createElement('div');
-                    classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС</div>`;
-                    container.appendChild(classDiv);
+            const sortedClasses = Object.keys(topicsByClass).sort((a,b) => a - b);
 
-                    topicsByClass[classNum].forEach(topic => {
-                        const isCompleted = completedTopics.includes(topic.id);
-                        const isUnlocked = topic.id === 1 || completedTopics.includes(topic.id - 1);
+            for (let classNum of sortedClasses) {
+                const classDiv = document.createElement('div');
+                classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС</div>`;
+                container.appendChild(classDiv);
 
-                        let statusClass = 'locked';
-                        if (isCompleted) statusClass = 'completed';
-                        else if (isUnlocked) statusClass = 'unlocked';
+                const sortedTopics = topicsByClass[classNum].sort((a,b) => a.order_num - b.order_num);
 
-                        const div = document.createElement('div');
-                        div.className = `topic-item ${statusClass}`;
-                        if (!isCompleted && isUnlocked) {
-                            div.onclick = () => selectTopic(topic);
+                sortedTopics.forEach(topic => {
+                    const isCompleted = completedTopics.includes(topic.id);
+                    let isUnlocked = false;
+
+                    if (classNum == 1 && topic.order_num == 1) {
+                        isUnlocked = true;
+                    } else {
+                        const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
+                        if (prevTopic && completedTopics.includes(prevTopic.id)) {
+                            isUnlocked = true;
                         }
-                        div.innerHTML = `
-                            <div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
-                            <div class="topic-title">${topic.title}</div>
-                        `;
-                        container.appendChild(div);
-                    });
-                }
+                    }
+
+                    let statusClass = 'locked';
+                    if (isCompleted) statusClass = 'completed';
+                    else if (isUnlocked) statusClass = 'unlocked';
+
+                    const div = document.createElement('div');
+                    div.className = `topic-item ${statusClass}`;
+                    if (!isCompleted && isUnlocked) {
+                        div.onclick = () => selectTopic(topic);
+                    }
+                    div.innerHTML = `
+                        <div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
+                        <div class="topic-title">${topic.title}</div>
+                    `;
+                    container.appendChild(div);
+                });
             }
         }
 
@@ -630,15 +643,15 @@
 
         // Отображение теста
         function displayTest() {
-            let testHtml = '📝 <b>ТЕСТ ПО ТЕМЕ</b><br><br>';
+            let testHtml = '📝 ТЕСТ ПО ТЕМЕ\n\n';
             currentTests.forEach((q, idx) => {
-                testHtml += `<b>${idx + 1}. ${q.text}</b><br>`;
+                testHtml += `${idx + 1}. ${q.text}\n`;
                 if (q.options) {
                     q.options.forEach(opt => {
-                        testHtml += `   ○ ${opt}<br>`;
+                        testHtml += `   ○ ${opt}\n`;
                     });
                 }
-                testHtml += '<br>';
+                testHtml += '\n';
             });
             testHtml += '✏️ Отвечай по очереди, я проверю!';
 
@@ -671,6 +684,7 @@
                     completed.push(currentTopic.id);
                     localStorage.setItem('completedTopics', JSON.stringify(completed));
                     renderTopics();
+                    updateStats();
                 }
             } else {
                 addMessage('bot', '📚 Хорошая попытка! Давай попробуем ещё раз. Я сгенерирую новый тест.');
@@ -774,12 +788,12 @@
             const completedCount = completed.length;
             const progress = total > 0 ? Math.round(completedCount / total * 100) : 0;
 
+            const existingStats = document.querySelector('.progress-stats');
+            if (existingStats) existingStats.remove();
+
             const statsDiv = document.createElement('div');
             statsDiv.className = 'progress-stats';
             statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completedCount}/${total} тем)</span>`;
-
-            const existingStats = document.querySelector('.progress-stats');
-            if (existingStats) existingStats.remove();
 
             const sidebar = document.querySelector('.sidebar');
             if (sidebar.firstChild) {
