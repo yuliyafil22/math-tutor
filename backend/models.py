@@ -1,3 +1,5 @@
+#models.py
+
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -50,3 +52,4 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+
