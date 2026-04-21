@@ -37,16 +37,16 @@ def read_root():
 async def get_topics(user_id: str = None):
     """Получить все темы из Supabase"""
     try:
-        # ВАЖНО: используем колонку "class", а не "class_num"
-        result = supabase.table("topics").select("*").order("class", "order_num").execute()
+        # Исправленный синтаксис order()
+        result = supabase.table("topics").select("*").order("class").order("order_num").execute()
         print(f"✅ Найдено тем в БД: {len(result.data)}")
 
-        # Преобразуем для фронтенда (добавляем class_num для совместимости)
+        # Преобразуем для фронтенда
         topics = []
         for topic in result.data:
             topics.append({
                 "id": topic["id"],
-                "class_num": topic["class"],  # преобразуем class в class_num
+                "class_num": topic["class"],
                 "title": topic["title"],
                 "description": topic.get("description", ""),
                 "order_num": topic["order_num"]
