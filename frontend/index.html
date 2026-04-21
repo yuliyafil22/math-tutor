@@ -412,17 +412,28 @@
         let recognition = null;
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
-        let lastSpeechText = '';
-        let speechPosition = 0;
 
-        // Нормализация ответа для сравнения
+        // Нормализация ответа - самое важное для сравнения!
         function normalizeAnswer(answer) {
-            let normalized = answer.toString().trim().toLowerCase();
-            // Убираем пробелы внутри чисел
+            if (answer === null || answer === undefined) return '';
+            let normalized = String(answer).trim();
+            // Убираем пробелы
             normalized = normalized.replace(/\s/g, '');
             // Убираем точки в конце
             normalized = normalized.replace(/\.$/, '');
+            // Приводим к нижнему регистру
+            normalized = normalized.toLowerCase();
             return normalized;
+        }
+
+        // Проверка ответа - упрощенная и надежная
+        function isAnswerCorrect(question, userAnswer) {
+            const normalizedUser = normalizeAnswer(userAnswer);
+            const normalizedCorrect = normalizeAnswer(question.correct);
+
+            console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
+
+            return normalizedUser === normalizedCorrect;
         }
 
         function textToSpeechFormat(text) {
@@ -440,15 +451,9 @@
         }
 
         function speakText(text) {
-            if (currentUtterance) {
-                speechSynthesis.cancel();
-                currentUtterance = null;
-            }
-
+            if (currentUtterance) speechSynthesis.cancel();
             let speechText = textToSpeechFormat(text);
             speechText = speechText.replace(/[*_#]/g, '');
-            lastSpeechText = speechText;
-            speechPosition = 0;
 
             currentUtterance = new SpeechSynthesisUtterance(speechText);
             currentUtterance.lang = 'ru-RU';
@@ -456,19 +461,10 @@
             currentUtterance.pitch = 1.1;
             currentUtterance.volume = 1;
 
-            // Сохраняем позицию при паузе (не идеально, но работает)
-            currentUtterance.onboundary = function(event) {
-                if (event.name === 'word') {
-                    speechPosition = event.charIndex;
-                }
-            };
-
             const voices = speechSynthesis.getVoices();
-            const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && voice.name.includes('Google'));
+            const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
             if (russianVoice) {
                 currentUtterance.voice = russianVoice;
-            } else if (voices.find(voice => voice.lang === 'ru-RU')) {
-                currentUtterance.voice = voices.find(voice => voice.lang === 'ru-RU');
             }
 
             speechSynthesis.speak(currentUtterance);
@@ -644,27 +640,19 @@
             }
         }
 
-        function formatMathQuestion(text) {
-            let formatted = text;
-            // Убираем лишние знаки вопроса
-            formatted = formatted.replace(/\?{2,}/g, '?');
-            formatted = formatted.replace(/=\s*\?/g, '= ?');
-
-            // Добавляем пробелы вокруг операторов
-            formatted = formatted.replace(/(\d+)\+(\d+)/g, '$1 + $2');
-            formatted = formatted.replace(/(\d+)-(\d+)/g, '$1 - $2');
-            formatted = formatted.replace(/(\d+)×(\d+)/g, '$1 × $2');
-            formatted = formatted.replace(/(\d+)÷(\d+)/g, '$1 ÷ $2');
-
-            // Если нет знака =, добавляем
-            if (!formatted.includes('=')) {
-                const match = formatted.match(/(\d+ [+\-×÷] \d+)/);
-                if (match) {
-                    formatted = formatted.replace(match[1], match[1] + ' = ?');
-                }
-            }
-
-            return formatted;
+        // Очистка текста вопроса от лишних символов
+        function cleanQuestionText(text) {
+            let cleaned = text;
+            // Убираем лишние знаки вопроса (?? -> ?)
+            cleaned = cleaned.replace(/\?{2,}/g, '?');
+            // Убираем знак = если он есть в конце вопроса
+            cleaned = cleaned.replace(/=\s*\?/g, '?');
+            // Добавляем пробелы вокруг операторов для читаемости
+            cleaned = cleaned.replace(/(\d+)\+(\d+)/g, '$1 + $2');
+            cleaned = cleaned.replace(/(\d+)-(\d+)/g, '$1 - $2');
+            cleaned = cleaned.replace(/(\d+)×(\d+)/g, '$1 × $2');
+            cleaned = cleaned.replace(/(\d+)÷(\d+)/g, '$1 ÷ $2');
+            return cleaned;
         }
 
         async function startTest() {
@@ -678,6 +666,7 @@
                 const data = await response.json();
                 currentTests = data.questions || [];
 
+                // Если AI не дал тесты, используем запасные
                 if (currentTests.length === 0 || !currentTests[0].text) {
                     currentTests = [
                         {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
@@ -688,16 +677,20 @@
                     ];
                 }
 
+                // Очищаем вопросы
                 currentTests = currentTests.map(q => ({
                     ...q,
-                    text: formatMathQuestion(q.text),
-                    correct: q.correct.toString()
+                    text: cleanQuestionText(q.text),
+                    correct: String(q.correct).trim()
                 }));
+
+                console.log('Тесты загружены:', currentTests);
 
                 testMode = true;
                 userAnswers = [];
                 displayTest();
             } catch (error) {
+                console.error('Ошибка генерации теста:', error);
                 addMessage('bot', 'Не удалось сгенерировать тест');
             }
         }
@@ -737,21 +730,6 @@
             addMessage('bot', testHtml);
         }
 
-        function checkAnswer(question, userAnswer) {
-            const normalizedUser = normalizeAnswer(userAnswer);
-            const normalizedCorrect = normalizeAnswer(question.correct);
-
-            if (question.type === 'number') {
-                const userNum = parseInt(normalizedUser);
-                const correctNum = parseInt(normalizedCorrect);
-                return userNum === correctNum;
-            }
-            if (question.type === 'choice') {
-                return normalizedUser === normalizedCorrect;
-            }
-            return false;
-        }
-
         function submitTestAnswers() {
             const newAnswers = [];
             let allAnswered = true;
@@ -771,7 +749,7 @@
                 }
 
                 if (userAnswer !== null) {
-                    const isCorrect = checkAnswer(question, userAnswer);
+                    const isCorrect = isAnswerCorrect(question, userAnswer);
                     newAnswers.push({
                         question: question.text,
                         userAnswer: userAnswer,
@@ -788,6 +766,7 @@
 
             userAnswers = newAnswers;
 
+            // Удаляем сообщение с тестом
             const messagesDiv = document.getElementById('chat-messages');
             const botMessages = messagesDiv.querySelectorAll('.message.bot');
             if (botMessages.length > 0) {
