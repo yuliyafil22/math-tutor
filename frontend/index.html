@@ -26,7 +26,6 @@
             height: calc(100vh - 40px);
         }
 
-        /* ЛЕВАЯ ПАНЕЛЬ - СПИСОК ТЕМ */
         .sidebar {
             width: 320px;
             background: rgba(255,255,255,0.08);
@@ -97,7 +96,6 @@
             font-size: 0.9rem;
         }
 
-        /* ОСНОВНАЯ ОБЛАСТЬ */
         .main-area {
             flex: 1;
             display: flex;
@@ -105,7 +103,6 @@
             gap: 20px;
         }
 
-        /* ВЕРХНЯЯ ПАНЕЛЬ (STICKY) */
         .sticky-panel {
             position: sticky;
             top: 0;
@@ -115,7 +112,6 @@
             border-radius: 20px;
             padding: 15px 20px;
             border: 1px solid rgba(255,255,255,0.2);
-            margin-bottom: 0;
         }
 
         .topic-header {
@@ -169,15 +165,6 @@
             background: rgba(255,255,255,0.3);
         }
 
-        .btn-success {
-            background: #28a745;
-            color: white;
-        }
-
-        .btn-success:hover {
-            background: #218838;
-        }
-
         .btn-danger {
             background: #e74c3c;
             color: white;
@@ -187,7 +174,6 @@
             background: #c0392b;
         }
 
-        /* ОБЛАСТЬ ОБЪЯСНЕНИЯ (скрыта, показывается внутри sticky) */
         .explanation-content {
             margin-top: 15px;
             padding: 15px;
@@ -204,7 +190,6 @@
             overflow-y: auto;
         }
 
-        /* ЧАТ ОБЛАСТЬ */
         .chat-area {
             background: rgba(255,255,255,0.08);
             backdrop-filter: blur(10px);
@@ -222,7 +207,6 @@
             overflow-y: auto;
             margin-bottom: 15px;
             padding: 10px;
-            max-height: calc(100% - 80px);
         }
 
         .message {
@@ -299,11 +283,6 @@
             cursor: pointer;
         }
 
-        .chat-input button:hover {
-            background: #5a67d8;
-        }
-
-        /* Прогресс */
         .progress-stats {
             margin-bottom: 15px;
             padding: 10px;
@@ -330,40 +309,46 @@
             border-radius: 4px;
         }
 
-        /* Стили для тестов */
         .test-container {
             background: rgba(0,0,0,0.3);
             border-radius: 15px;
             padding: 15px;
             margin: 10px 0;
         }
+
         .test-container h4 {
             color: #00ff9d;
             margin-bottom: 15px;
         }
+
         .test-question {
             margin-bottom: 20px;
             padding: 10px;
             background: rgba(255,255,255,0.05);
             border-radius: 10px;
         }
+
         .test-question-text {
             color: white;
             margin-bottom: 10px;
             font-weight: bold;
         }
+
         .test-options {
             margin-left: 20px;
         }
+
         .test-option {
             display: block;
             margin: 8px 0;
             cursor: pointer;
             color: #ddd;
         }
+
         .test-option input {
             margin-right: 10px;
         }
+
         .test-number-input {
             padding: 8px;
             border-radius: 8px;
@@ -372,11 +357,13 @@
             color: white;
             width: 150px;
         }
+
         .submit-test-btn {
             margin-top: 15px;
             width: 100%;
             background: #28a745;
         }
+
         .submit-test-btn:hover {
             background: #218838;
         }
@@ -400,15 +387,14 @@
         </div>
 
         <div class="main-area">
-            <!-- ВЕРХНЯЯ ЗАКРЕПЛЕННАЯ ПАНЕЛЬ -->
             <div class="sticky-panel" id="sticky-panel" style="display: none;">
                 <div class="topic-header">
                     <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
                     <div class="action-buttons">
-                        <button class="btn btn-secondary" id="repeat-explain-btn" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
-                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">✅ Перейти к тестам</button>
+                        <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
+                        <button class="btn btn-primary" onclick="startTest()">✅ Перейти к тестам</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
-                        <button class="btn btn-danger" id="stop-speech-btn" onclick="stopSpeaking()">⏹️ Остановить</button>
+                        <button class="btn btn-danger" onclick="stopSpeaking()">⏹️ Остановить</button>
                     </div>
                 </div>
                 <div class="explanation-content" id="explanation-content">
@@ -416,7 +402,6 @@
                 </div>
             </div>
 
-            <!-- ЧАТ ОБЛАСТЬ -->
             <div class="chat-area">
                 <div class="chat-messages" id="chat-messages">
                     <div class="message bot">
@@ -446,7 +431,6 @@
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
 
-        // ========== ГОЛОСОВАЯ ОЗВУЧКА ==========
         function speakText(text) {
             if (currentUtterance) speechSynthesis.cancel();
             let cleanText = text.replace(/[*_#]/g, '').replace(/[0-9]+[.)]/g, '');
@@ -474,7 +458,6 @@
             }
         }
 
-        // ========== СООБЩЕНИЯ В ЧАТ ==========
         function addMessage(sender, text, autoSpeak = false) {
             const messagesDiv = document.getElementById('chat-messages');
             const messageDiv = document.createElement('div');
@@ -489,13 +472,12 @@
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-            const isTestMessage = text.includes('ТЕСТ') || text.includes('Генерирую тест') || text.includes('Результат') || text.includes('правильный ответ');
+            const isTestMessage = text.includes('ТЕСТ') || text.includes('Генерирую тест') || text.includes('Результат');
             if (sender === 'bot' && autoSpeak && !isTestMessage) {
                 speakText(cleanText);
             }
         }
 
-        // ========== ГОЛОСОВОЙ ВВОД ==========
         function initSpeechRecognition() {
             if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
                 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -540,7 +522,6 @@
             btn.innerHTML = '🎤 Спросить голосом';
         }
 
-        // ========== ЗАГРУЗКА ТЕМ ==========
         async function loadTopics() {
             try {
                 const response = await fetch(`${API_URL}/topics?user_id=test`);
@@ -596,13 +577,11 @@
             else sidebar.appendChild(statsDiv);
         }
 
-        // ========== ВЫБОР ТЕМЫ ==========
         async function selectTopic(topic) {
             currentTopic = topic;
             testMode = false;
             currentTests = [];
 
-            // Показываем верхнюю панель
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
             document.getElementById('current-topic-title').innerHTML = topic.title;
@@ -618,7 +597,6 @@
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
 
-                // Показываем объяснение в верхней панели
                 const explanationDiv = document.getElementById('explanation-content');
                 const explanationText = document.getElementById('explanation-text');
                 explanationText.innerHTML = currentExplanation.replace(/\n/g, '<br>');
@@ -638,9 +616,23 @@
             }
         }
 
-        // ========== ТЕСТЫ ==========
+        // Преобразование текста вопроса в математический формат
+        function formatMathQuestion(text) {
+            // Заменяем словесные выражения на математические
+            let formatted = text;
+            formatted = formatted.replace(/Сколько будет (\d+) плюс (\d+)/gi, 'Сколько будет $1 + $2?');
+            formatted = formatted.replace(/Сколько будет (\d+) минус (\d+)/gi, 'Сколько будет $1 - $2?');
+            formatted = formatted.replace(/Сколько будет (\d+) умножить на (\d+)/gi, 'Сколько будет $1 × $2?');
+            formatted = formatted.replace(/Сколько будет (\d+) разделить на (\d+)/gi, 'Сколько будет $1 ÷ $2?');
+            formatted = formatted.replace(/Чему равна сумма (\d+) и (\d+)/gi, 'Сколько будет $1 + $2?');
+            formatted = formatted.replace(/Найдите разность (\d+) и (\d+)/gi, 'Сколько будет $1 - $2?');
+            formatted = formatted.replace(/Какое число получится, если от (\d+) отнять (\d+)/gi, 'Сколько будет $1 - $2?');
+            formatted = formatted.replace(/К (\d+) прибавить (\d+)/gi, 'Сколько будет $1 + $2?');
+            return formatted;
+        }
+
         async function startTest() {
-            addMessage('bot', 'Генерирую тест...');
+            addMessage('bot', '📝 Генерирую тест...');
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -649,15 +641,23 @@
                 });
                 const data = await response.json();
                 currentTests = data.questions || [];
-                if (currentTests.length === 0) {
+
+                if (currentTests.length === 0 || !currentTests[0].text) {
                     currentTests = [
-                        {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
-                        {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
-                        {type: "number", text: "100 - 45 = ?", correct: 55},
-                        {type: "choice", text: "8 x 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
-                        {type: "number", text: "У Маши было 15 яблок, она отдала 7. Сколько осталось?", correct: 8}
+                        {type: "choice", text: "Сколько будет 25 + 37?", options: ["52", "62", "72", "42"], correct: "62"},
+                        {type: "choice", text: "Сколько будет 123 + 456?", options: ["579", "569", "589", "599"], correct: "579"},
+                        {type: "number", text: "Сколько будет 100 - 45?", correct: 55},
+                        {type: "choice", text: "Сколько будет 8 × 7?", options: ["48", "56", "64", "54"], correct: "56"},
+                        {type: "number", text: "Сколько будет 15 - 7?", correct: 8}
                     ];
                 }
+
+                // Форматируем вопросы в математический вид
+                currentTests = currentTests.map(q => ({
+                    ...q,
+                    text: formatMathQuestion(q.text)
+                }));
+
                 testMode = true;
                 userAnswers = [];
                 displayTest();
@@ -708,8 +708,9 @@
                 return userNum === correctNum;
             }
             if (question.type === 'choice') {
-                const user = userAnswer.trim().toLowerCase();
-                const correct = question.correct.toString().toLowerCase();
+                // Сравниваем ответ, убирая лишние пробелы и приводя к строке
+                const user = userAnswer.toString().trim();
+                const correct = question.correct.toString().trim();
                 return user === correct;
             }
             return false;
@@ -737,10 +738,9 @@
                     const isCorrect = checkAnswer(question, userAnswer);
                     newAnswers.push({
                         question: question.text,
-                        answer: userAnswer,
+                        userAnswer: userAnswer,
                         is_correct: isCorrect,
-                        correct_answer: question.correct,
-                        type: question.type
+                        correctAnswer: question.correct
                     });
                 }
             }
@@ -779,8 +779,8 @@
             userAnswers.forEach((answer, idx) => {
                 const question = currentTests[idx];
                 const isCorrect = answer.is_correct;
-                const userAnswer = answer.answer;
-                const correctAnswer = answer.correct_answer;
+                const userAnswer = answer.userAnswer;
+                const correctAnswer = answer.correctAnswer;
 
                 resultsHtml += `
                     <div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
@@ -817,7 +817,6 @@
             }
         }
 
-        // ========== ЧАТ ==========
         async function askQuestion() {
             const input = document.getElementById('question-input');
             const question = input.value.trim();
@@ -830,7 +829,7 @@
                 return;
             }
 
-            addMessage('bot', 'Думаю...');
+            addMessage('bot', '🤔 Думаю...');
             try {
                 const response = await fetch(`${API_URL}/chat`, {
                     method: 'POST',
@@ -848,7 +847,6 @@
                     messagesDiv.removeChild(messagesDiv.lastChild);
                 }
                 let answer = data.answer;
-                answer = answer.replace(/\*\*/g, '').replace(/сложите?/gi, '').replace(/умножьте?/gi, 'x').replace(/разделите?/gi, '/').replace(/вычтите?/gi, '-');
                 addMessage('bot', answer, true);
             } catch (error) {
                 const messagesDiv = document.getElementById('chat-messages');
@@ -859,7 +857,6 @@
             }
         }
 
-        // Инициализация
         loadTopics();
 
         if (speechSynthesis) {
