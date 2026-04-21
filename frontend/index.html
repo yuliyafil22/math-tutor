@@ -405,7 +405,6 @@
         let topics = [];
         let currentTopic = null;
         let currentExplanation = '';
-        let currentExplanationHistory = []; // Храним историю объяснений
         let currentTests = [];
         let testMode = false;
         let userAnswers = [];
@@ -413,33 +412,56 @@
         let recognition = null;
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
+        let lastSpeechText = '';
+        let speechPosition = 0;
+
+        // Нормализация ответа для сравнения
+        function normalizeAnswer(answer) {
+            let normalized = answer.toString().trim().toLowerCase();
+            // Убираем пробелы внутри чисел
+            normalized = normalized.replace(/\s/g, '');
+            // Убираем точки в конце
+            normalized = normalized.replace(/\.$/, '');
+            return normalized;
+        }
 
         function textToSpeechFormat(text) {
             let formatted = text;
             formatted = formatted.replace(/\+/g, ' плюс ');
             formatted = formatted.replace(/-/g, ' минус ');
-            formatted = replacedWithSpaces(formatted, '×', ' умножить на ');
-            formatted = replacedWithSpaces(formatted, '÷', ' разделить на ');
-            formatted = replacedWithSpaces(formatted, '=', ' равно ');
+            formatted = formatted.replace(/×/g, ' умножить на ');
+            formatted = formatted.replace(/÷/g, ' разделить на ');
+            formatted = formatted.replace(/\*/g, ' умножить на ');
+            formatted = formatted.replace(/\//g, ' разделить на ');
+            formatted = formatted.replace(/=/g, ' равно ');
             formatted = formatted.replace(/\?/g, '');
             formatted = formatted.replace(/\s+/g, ' ').trim();
             return formatted;
         }
 
-        function replacedWithSpaces(text, symbol, word) {
-            return text.replace(new RegExp('\\' + symbol, 'g'), ' ' + word + ' ');
-        }
-
         function speakText(text) {
-            if (currentUtterance) speechSynthesis.cancel();
+            if (currentUtterance) {
+                speechSynthesis.cancel();
+                currentUtterance = null;
+            }
+
             let speechText = textToSpeechFormat(text);
             speechText = speechText.replace(/[*_#]/g, '');
+            lastSpeechText = speechText;
+            speechPosition = 0;
 
             currentUtterance = new SpeechSynthesisUtterance(speechText);
             currentUtterance.lang = 'ru-RU';
             currentUtterance.rate = 0.85;
             currentUtterance.pitch = 1.1;
             currentUtterance.volume = 1;
+
+            // Сохраняем позицию при паузе (не идеально, но работает)
+            currentUtterance.onboundary = function(event) {
+                if (event.name === 'word') {
+                    speechPosition = event.charIndex;
+                }
+            };
 
             const voices = speechSynthesis.getVoices();
             const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && voice.name.includes('Google'));
@@ -582,7 +604,6 @@
             currentTopic = topic;
             testMode = false;
             currentTests = [];
-            currentExplanationHistory = [];
 
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
@@ -596,7 +617,6 @@
                 });
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
-                currentExplanationHistory.push(currentExplanation);
                 addMessage('bot', currentExplanation, true);
             } catch (error) {
                 addMessage('bot', 'Не удалось загрузить объяснение темы.');
@@ -607,19 +627,16 @@
             if (currentTopic) {
                 addMessage('bot', '🔄 Генерирую новое объяснение темы...');
                 try {
-                    // Добавляем в промпт просьбу объяснить иначе и использовать математические термины
                     const response = await fetch(`${API_URL}/explain`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             topic_id: currentTopic.id,
-                            topic_title: currentTopic.title,
-                            style: 'different'
+                            topic_title: currentTopic.title
                         })
                     });
                     const data = await response.json();
                     const newExplanation = data.explanation || data;
-                    currentExplanationHistory.push(newExplanation);
                     addMessage('bot', newExplanation, true);
                 } catch (error) {
                     addMessage('bot', 'Не удалось сгенерировать новое объяснение.');
@@ -663,11 +680,11 @@
 
                 if (currentTests.length === 0 || !currentTests[0].text) {
                     currentTests = [
-                        {type: "choice", text: "Сколько будет 25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
-                        {type: "choice", text: "Сколько будет 123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
-                        {type: "number", text: "Сколько будет 100 - 45 = ?", correct: "55"},
-                        {type: "choice", text: "Сколько будет 8 × 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
-                        {type: "number", text: "Сколько будет 15 - 7 = ?", correct: "8"}
+                        {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
+                        {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
+                        {type: "number", text: "100 - 45 = ?", correct: "55"},
+                        {type: "choice", text: "8 × 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
+                        {type: "number", text: "15 - 7 = ?", correct: "8"}
                     ];
                 }
 
@@ -721,14 +738,16 @@
         }
 
         function checkAnswer(question, userAnswer) {
-            const user = userAnswer.toString().trim();
-            const correct = question.correct.toString().trim();
+            const normalizedUser = normalizeAnswer(userAnswer);
+            const normalizedCorrect = normalizeAnswer(question.correct);
 
             if (question.type === 'number') {
-                return parseInt(user) === parseInt(correct);
+                const userNum = parseInt(normalizedUser);
+                const correctNum = parseInt(normalizedCorrect);
+                return userNum === correctNum;
             }
             if (question.type === 'choice') {
-                return user === correct;
+                return normalizedUser === normalizedCorrect;
             }
             return false;
         }
