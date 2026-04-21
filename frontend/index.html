@@ -362,6 +362,11 @@
             0%, 100% { opacity: 1; }
             50% { opacity: 0.7; }
         }
+
+        .generating-test {
+            opacity: 0.7;
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
@@ -377,7 +382,7 @@
                     <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
                     <div class="action-buttons">
                         <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
-                        <button class="btn btn-primary" onclick="startTest()">✅ Перейти к тестам</button>
+                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">✅ Перейти к тестам</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
                         <button class="btn btn-danger" onclick="stopSpeaking()">⏹️ Остановить</button>
                     </div>
@@ -412,19 +417,19 @@
         let recognition = null;
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
+        let isGeneratingTest = false; // Флаг для предотвращения двойной генерации
 
         // Преобразование буквенного ответа в значение
         function getOptionValueByLetter(question, letter) {
             if (!question.options) return null;
             const letterUpper = letter.toString().trim().toUpperCase();
-            const index = letterUpper.charCodeAt(0) - 65; // A=0, B=1, C=2, D=3
+            const index = letterUpper.charCodeAt(0) - 65;
             if (index >= 0 && index < question.options.length) {
                 return question.options[index];
             }
             return null;
         }
 
-        // Нормализация ответа
         function normalizeAnswer(answer) {
             if (answer === null || answer === undefined) return '';
             let normalized = String(answer).trim();
@@ -434,21 +439,16 @@
             return normalized;
         }
 
-        // Проверка ответа - преобразуем букву в значение
         function isAnswerCorrect(question, userAnswer) {
             let correctValue = question.correct;
             let userValue = userAnswer;
 
-            // Если правильный ответ - буква (A, B, C, D), преобразуем в соответствующее значение из options
             if (question.options && /^[A-D]$/i.test(correctValue)) {
                 correctValue = getOptionValueByLetter(question, correctValue);
-                console.log(`Преобразовали букву ${question.correct} в значение: ${correctValue}`);
             }
 
             const normalizedUser = normalizeAnswer(userValue);
             const normalizedCorrect = normalizeAnswer(correctValue);
-
-            console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
 
             return normalizedUser === normalizedCorrect;
         }
@@ -508,7 +508,12 @@
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-            const skipSpeak = text.includes('Генерирую тест') || text.includes('Давай попробуем ещё раз');
+            // Не озвучиваем: Генерирую тест, Давай попробуем, Поздравляю, Результат теста
+            const skipSpeak = text.includes('Генерирую тест') ||
+                              text.includes('Давай попробуем') ||
+                              text.includes('Поздравляю') ||
+                              text.includes('РЕЗУЛЬТАТ ТЕСТА') ||
+                              text.includes('Результат теста');
             if (sender === 'bot' && autoSpeak && !skipSpeak) {
                 speakText(cleanText);
             }
@@ -617,6 +622,7 @@
             currentTopic = topic;
             testMode = false;
             currentTests = [];
+            isGeneratingTest = false;
 
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
@@ -669,7 +675,21 @@
         }
 
         async function startTest() {
+            // Предотвращаем двойной вызов
+            if (isGeneratingTest) {
+                console.log('Тест уже генерируется, пропускаем');
+                return;
+            }
+
+            isGeneratingTest = true;
+            const startBtn = document.getElementById('start-test-btn');
+            if (startBtn) {
+                startBtn.disabled = true;
+                startBtn.textContent = '⏳ Генерация...';
+            }
+
             addMessage('bot', '📝 Генерирую тест...');
+
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -703,6 +723,12 @@
             } catch (error) {
                 console.error('Ошибка генерации теста:', error);
                 addMessage('bot', 'Не удалось сгенерировать тест');
+            } finally {
+                isGeneratingTest = false;
+                if (startBtn) {
+                    startBtn.disabled = false;
+                    startBtn.textContent = '✅ Перейти к тестам';
+                }
             }
         }
 
@@ -807,7 +833,6 @@
                 const userAnswer = answer.userAnswer;
                 const correctAnswer = answer.correctAnswer;
 
-                // Если правильный ответ - буква, показываем соответствующее значение
                 let displayCorrectAnswer = correctAnswer;
                 if (question.options && /^[A-D]$/i.test(correctAnswer)) {
                     const optionValue = getOptionValueByLetter(question, correctAnswer);
@@ -833,7 +858,7 @@
             addMessage('bot', resultsHtml);
 
             if (score >= 80) {
-                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!', true);
+                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!');
                 const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
                 if (!completed.includes(currentTopic.id)) {
                     completed.push(currentTopic.id);
