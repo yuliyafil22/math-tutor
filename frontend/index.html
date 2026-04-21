@@ -413,23 +413,40 @@
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
 
-        // Нормализация ответа - самое важное для сравнения!
+        // Преобразование буквенного ответа в значение
+        function getOptionValueByLetter(question, letter) {
+            if (!question.options) return null;
+            const letterUpper = letter.toString().trim().toUpperCase();
+            const index = letterUpper.charCodeAt(0) - 65; // A=0, B=1, C=2, D=3
+            if (index >= 0 && index < question.options.length) {
+                return question.options[index];
+            }
+            return null;
+        }
+
+        // Нормализация ответа
         function normalizeAnswer(answer) {
             if (answer === null || answer === undefined) return '';
             let normalized = String(answer).trim();
-            // Убираем пробелы
             normalized = normalized.replace(/\s/g, '');
-            // Убираем точки в конце
             normalized = normalized.replace(/\.$/, '');
-            // Приводим к нижнему регистру
             normalized = normalized.toLowerCase();
             return normalized;
         }
 
-        // Проверка ответа - упрощенная и надежная
+        // Проверка ответа - преобразуем букву в значение
         function isAnswerCorrect(question, userAnswer) {
-            const normalizedUser = normalizeAnswer(userAnswer);
-            const normalizedCorrect = normalizeAnswer(question.correct);
+            let correctValue = question.correct;
+            let userValue = userAnswer;
+
+            // Если правильный ответ - буква (A, B, C, D), преобразуем в соответствующее значение из options
+            if (question.options && /^[A-D]$/i.test(correctValue)) {
+                correctValue = getOptionValueByLetter(question, correctValue);
+                console.log(`Преобразовали букву ${question.correct} в значение: ${correctValue}`);
+            }
+
+            const normalizedUser = normalizeAnswer(userValue);
+            const normalizedCorrect = normalizeAnswer(correctValue);
 
             console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
 
@@ -640,14 +657,10 @@
             }
         }
 
-        // Очистка текста вопроса от лишних символов
         function cleanQuestionText(text) {
             let cleaned = text;
-            // Убираем лишние знаки вопроса (?? -> ?)
             cleaned = cleaned.replace(/\?{2,}/g, '?');
-            // Убираем знак = если он есть в конце вопроса
             cleaned = cleaned.replace(/=\s*\?/g, '?');
-            // Добавляем пробелы вокруг операторов для читаемости
             cleaned = cleaned.replace(/(\d+)\+(\d+)/g, '$1 + $2');
             cleaned = cleaned.replace(/(\d+)-(\d+)/g, '$1 - $2');
             cleaned = cleaned.replace(/(\d+)×(\d+)/g, '$1 × $2');
@@ -666,7 +679,6 @@
                 const data = await response.json();
                 currentTests = data.questions || [];
 
-                // Если AI не дал тесты, используем запасные
                 if (currentTests.length === 0 || !currentTests[0].text) {
                     currentTests = [
                         {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
@@ -677,7 +689,6 @@
                     ];
                 }
 
-                // Очищаем вопросы
                 currentTests = currentTests.map(q => ({
                     ...q,
                     text: cleanQuestionText(q.text),
@@ -766,7 +777,6 @@
 
             userAnswers = newAnswers;
 
-            // Удаляем сообщение с тестом
             const messagesDiv = document.getElementById('chat-messages');
             const botMessages = messagesDiv.querySelectorAll('.message.bot');
             if (botMessages.length > 0) {
@@ -797,6 +807,15 @@
                 const userAnswer = answer.userAnswer;
                 const correctAnswer = answer.correctAnswer;
 
+                // Если правильный ответ - буква, показываем соответствующее значение
+                let displayCorrectAnswer = correctAnswer;
+                if (question.options && /^[A-D]$/i.test(correctAnswer)) {
+                    const optionValue = getOptionValueByLetter(question, correctAnswer);
+                    if (optionValue) {
+                        displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
+                    }
+                }
+
                 resultsHtml += `
                     <div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
                         <div class="test-question-text">${idx + 1}. ${question.text}</div>
@@ -804,7 +823,7 @@
                             <span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">
                                 Твой ответ: ${userAnswer}
                             </span>
-                            ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${correctAnswer}</span>` : ''}
+                            ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${displayCorrectAnswer}</span>` : ''}
                         </div>
                     </div>
                 `;
