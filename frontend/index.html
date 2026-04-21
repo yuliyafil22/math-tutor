@@ -110,7 +110,7 @@
             background: rgba(26,26,46,0.95);
             backdrop-filter: blur(10px);
             border-radius: 20px;
-            padding: 15px 20px;
+            padding: 12px 20px;
             border: 1px solid rgba(255,255,255,0.2);
         }
 
@@ -123,26 +123,26 @@
         }
 
         .topic-title-header {
-            font-size: 1.2rem;
+            font-size: 1.1rem;
             font-weight: bold;
             color: #00ff9d;
             background: rgba(0,0,0,0.3);
-            padding: 8px 15px;
-            border-radius: 25px;
+            padding: 6px 12px;
+            border-radius: 20px;
         }
 
         .action-buttons {
             display: flex;
-            gap: 10px;
+            gap: 8px;
             flex-wrap: wrap;
         }
 
         .btn {
-            padding: 10px 20px;
+            padding: 8px 16px;
             border: none;
-            border-radius: 25px;
+            border-radius: 20px;
             cursor: pointer;
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             transition: all 0.3s ease;
         }
 
@@ -172,22 +172,6 @@
 
         .btn-danger:hover {
             background: #c0392b;
-        }
-
-        .explanation-content {
-            margin-top: 15px;
-            padding: 15px;
-            background: rgba(255,255,255,0.05);
-            border-radius: 15px;
-            display: none;
-        }
-
-        .explanation-text {
-            color: #ddd;
-            line-height: 1.6;
-            margin-bottom: 15px;
-            max-height: 150px;
-            overflow-y: auto;
         }
 
         .chat-area {
@@ -242,9 +226,9 @@
             background: rgba(102,126,234,0.5);
             border: none;
             color: white;
-            padding: 5px 12px;
-            border-radius: 15px;
-            margin-top: 8px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            margin-top: 6px;
             cursor: pointer;
             font-size: 0.7rem;
         }
@@ -285,9 +269,10 @@
 
         .progress-stats {
             margin-bottom: 15px;
-            padding: 10px;
+            padding: 8px;
             background: rgba(0,0,0,0.3);
-            border-radius: 12px;
+            border-radius: 10px;
+            text-align: center;
         }
 
         .progress-stats span {
@@ -397,9 +382,6 @@
                         <button class="btn btn-danger" onclick="stopSpeaking()">⏹️ Остановить</button>
                     </div>
                 </div>
-                <div class="explanation-content" id="explanation-content">
-                    <div class="explanation-text" id="explanation-text"></div>
-                </div>
             </div>
 
             <div class="chat-area">
@@ -423,6 +405,7 @@
         let topics = [];
         let currentTopic = null;
         let currentExplanation = '';
+        let currentExplanationHistory = []; // Храним историю объяснений
         let currentTests = [];
         let testMode = false;
         let userAnswers = [];
@@ -431,27 +414,25 @@
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
 
-        // Преобразование текста для голоса (чтобы правильно читал математику)
         function textToSpeechFormat(text) {
             let formatted = text;
-            // Заменяем символы на слова для голоса
             formatted = formatted.replace(/\+/g, ' плюс ');
             formatted = formatted.replace(/-/g, ' минус ');
-            formatted = formatted.replace(/×/g, ' умножить на ');
-            formatted = formatted.replace(/÷/g, ' разделить на ');
-            formatted = formatted.replace(/\*/g, ' умножить на ');
-            formatted = formatted.replace(/\//g, ' разделить на ');
-            formatted = formatted.replace(/=/g, ' равно ');
+            formatted = replacedWithSpaces(formatted, '×', ' умножить на ');
+            formatted = replacedWithSpaces(formatted, '÷', ' разделить на ');
+            formatted = replacedWithSpaces(formatted, '=', ' равно ');
             formatted = formatted.replace(/\?/g, '');
-            // Убираем лишние пробелы
             formatted = formatted.replace(/\s+/g, ' ').trim();
             return formatted;
+        }
+
+        function replacedWithSpaces(text, symbol, word) {
+            return text.replace(new RegExp('\\' + symbol, 'g'), ' ' + word + ' ');
         }
 
         function speakText(text) {
             if (currentUtterance) speechSynthesis.cancel();
             let speechText = textToSpeechFormat(text);
-            // Убираем лишние символы
             speechText = speechText.replace(/[*_#]/g, '');
 
             currentUtterance = new SpeechSynthesisUtterance(speechText);
@@ -492,8 +473,8 @@
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-            const isTestMessage = text.includes('ТЕСТ') || text.includes('Генерирую тест') || text.includes('Результат');
-            if (sender === 'bot' && autoSpeak && !isTestMessage) {
+            const skipSpeak = text.includes('Генерирую тест') || text.includes('Давай попробуем ещё раз');
+            if (sender === 'bot' && autoSpeak && !skipSpeak) {
                 speakText(cleanText);
             }
         }
@@ -575,7 +556,7 @@
                     let statusClass = isCompleted ? 'completed' : (isUnlocked ? 'unlocked' : 'locked');
                     const div = document.createElement('div');
                     div.className = `topic-item ${statusClass}`;
-                    if (!isCompleted && isUnlocked) div.onclick = () => selectTopic(topic);
+                    if (isUnlocked) div.onclick = () => selectTopic(topic);
                     div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
                                     <div class="topic-title">${topic.title}</div>`;
                     container.appendChild(div);
@@ -601,12 +582,11 @@
             currentTopic = topic;
             testMode = false;
             currentTests = [];
+            currentExplanationHistory = [];
 
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
             document.getElementById('current-topic-title').innerHTML = topic.title;
-
-            addMessage('bot', `Давай разберём тему: "${topic.title}"...`, true);
 
             try {
                 const response = await fetch(`${API_URL}/explain`, {
@@ -616,48 +596,51 @@
                 });
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
-
-                const explanationDiv = document.getElementById('explanation-content');
-                const explanationText = document.getElementById('explanation-text');
-                explanationText.innerHTML = currentExplanation.replace(/\n/g, '<br>');
-                explanationDiv.style.display = 'block';
-
+                currentExplanationHistory.push(currentExplanation);
                 addMessage('bot', currentExplanation, true);
             } catch (error) {
                 addMessage('bot', 'Не удалось загрузить объяснение темы.');
             }
         }
 
-        function repeatExplanation() {
-            if (currentExplanation) {
-                const explanationText = document.getElementById('explanation-text');
-                explanationText.innerHTML = currentExplanation.replace(/\n/g, '<br>');
-                addMessage('bot', currentExplanation, true);
+        async function repeatExplanation() {
+            if (currentTopic) {
+                addMessage('bot', '🔄 Генерирую новое объяснение темы...');
+                try {
+                    // Добавляем в промпт просьбу объяснить иначе и использовать математические термины
+                    const response = await fetch(`${API_URL}/explain`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            topic_id: currentTopic.id,
+                            topic_title: currentTopic.title,
+                            style: 'different'
+                        })
+                    });
+                    const data = await response.json();
+                    const newExplanation = data.explanation || data;
+                    currentExplanationHistory.push(newExplanation);
+                    addMessage('bot', newExplanation, true);
+                } catch (error) {
+                    addMessage('bot', 'Не удалось сгенерировать новое объяснение.');
+                }
             }
         }
 
-        // Преобразование текста вопроса в математический формат (с пробелами и знаком =)
         function formatMathQuestion(text) {
             let formatted = text;
+            // Убираем лишние знаки вопроса
+            formatted = formatted.replace(/\?{2,}/g, '?');
+            formatted = formatted.replace(/=\s*\?/g, '= ?');
 
-            // Заменяем "Сколько будет X плюс Y" на "Сколько будет X + Y = ?"
-            formatted = formatted.replace(/Сколько будет (\d+) плюс (\d+)/gi, 'Сколько будет $1 + $2 = ?');
-            formatted = formatted.replace(/Сколько будет (\d+) минус (\d+)/gi, 'Сколько будет $1 - $2 = ?');
-            formatted = formatted.replace(/Сколько будет (\d+) умножить на (\d+)/gi, 'Сколько будет $1 × $2 = ?');
-            formatted = formatted.replace(/Сколько будет (\d+) разделить на (\d+)/gi, 'Сколько будет $1 ÷ $2 = ?');
-            formatted = formatted.replace(/Чему равна сумма (\d+) и (\d+)/gi, 'Сколько будет $1 + $2 = ?');
-            formatted = formatted.replace(/Найдите разность (\d+) и (\d+)/gi, 'Сколько будет $1 - $2 = ?');
-            formatted = formatted.replace(/Какое число получится, если от (\d+) отнять (\d+)/gi, 'Сколько будет $1 - $2 = ?');
-            formatted = formatted.replace(/К (\d+) прибавить (\d+)/gi, 'Сколько будет $1 + $2 = ?');
-
-            // Добавляем пробелы вокруг операторов, если их нет
+            // Добавляем пробелы вокруг операторов
             formatted = formatted.replace(/(\d+)\+(\d+)/g, '$1 + $2');
             formatted = formatted.replace(/(\d+)-(\d+)/g, '$1 - $2');
             formatted = formatted.replace(/(\d+)×(\d+)/g, '$1 × $2');
             formatted = formatted.replace(/(\d+)÷(\d+)/g, '$1 ÷ $2');
 
-            // Добавляем "= ?" если нет
-            if (!formatted.includes('= ?') && !formatted.includes('=')) {
+            // Если нет знака =, добавляем
+            if (!formatted.includes('=')) {
                 const match = formatted.match(/(\d+ [+\-×÷] \d+)/);
                 if (match) {
                     formatted = formatted.replace(match[1], match[1] + ' = ?');
@@ -682,17 +665,15 @@
                     currentTests = [
                         {type: "choice", text: "Сколько будет 25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
                         {type: "choice", text: "Сколько будет 123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
-                        {type: "number", text: "Сколько будет 100 - 45 = ?", correct: 55},
+                        {type: "number", text: "Сколько будет 100 - 45 = ?", correct: "55"},
                         {type: "choice", text: "Сколько будет 8 × 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
-                        {type: "number", text: "Сколько будет 15 - 7 = ?", correct: 8}
+                        {type: "number", text: "Сколько будет 15 - 7 = ?", correct: "8"}
                     ];
                 }
 
-                // Форматируем вопросы в математический вид
                 currentTests = currentTests.map(q => ({
                     ...q,
                     text: formatMathQuestion(q.text),
-                    // Сохраняем правильный ответ как строку для сравнения
                     correct: q.correct.toString()
                 }));
 
@@ -740,15 +721,13 @@
         }
 
         function checkAnswer(question, userAnswer) {
+            const user = userAnswer.toString().trim();
+            const correct = question.correct.toString().trim();
+
             if (question.type === 'number') {
-                const userNum = parseInt(userAnswer);
-                const correctNum = parseInt(question.correct);
-                return userNum === correctNum;
+                return parseInt(user) === parseInt(correct);
             }
             if (question.type === 'choice') {
-                // Сравниваем как строки, убирая лишние пробелы
-                const user = userAnswer.toString().trim();
-                const correct = question.correct.toString().trim();
                 return user === correct;
             }
             return false;
@@ -809,7 +788,7 @@
             let resultsHtml = `
                 <div class="test-container">
                     <h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4>
-                    <div style="text-align: center; font-size: 1.5rem; margin: 15px 0;">
+                    <div style="text-align: center; font-size: 1.3rem; margin: 15px 0;">
                         ${correctCount} / ${currentTests.length} (${score}%)
                     </div>
             `;
@@ -848,10 +827,10 @@
                 testMode = false;
                 currentTests = [];
             } else {
-                addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.', true);
+                addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.');
                 setTimeout(() => {
                     startTest();
-                }, 3000);
+                }, 2000);
             }
         }
 
