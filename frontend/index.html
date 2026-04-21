@@ -105,26 +105,39 @@
             gap: 20px;
         }
 
-        /* ОБЛАСТЬ ОБЪЯСНЕНИЯ */
-        .explanation-area {
-            background: rgba(255,255,255,0.08);
+        /* ВЕРХНЯЯ ПАНЕЛЬ (STICKY) */
+        .sticky-panel {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(26,26,46,0.95);
             backdrop-filter: blur(10px);
             border-radius: 20px;
-            padding: 20px;
-            border: 1px solid rgba(255,255,255,0.1);
+            padding: 15px 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+            margin-bottom: 0;
         }
 
-        .explanation-text {
-            color: #ddd;
-            line-height: 1.6;
-            margin-bottom: 20px;
-            max-height: 200px;
-            overflow-y: auto;
-        }
-
-        .explanation-buttons {
+        .topic-header {
             display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
             gap: 15px;
+        }
+
+        .topic-title-header {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #00ff9d;
+            background: rgba(0,0,0,0.3);
+            padding: 8px 15px;
+            border-radius: 25px;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
             flex-wrap: wrap;
         }
 
@@ -156,6 +169,41 @@
             background: rgba(255,255,255,0.3);
         }
 
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .btn-danger {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c0392b;
+        }
+
+        /* ОБЛАСТЬ ОБЪЯСНЕНИЯ (скрыта, показывается внутри sticky) */
+        .explanation-content {
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 15px;
+            display: none;
+        }
+
+        .explanation-text {
+            color: #ddd;
+            line-height: 1.6;
+            margin-bottom: 15px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+
         /* ЧАТ ОБЛАСТЬ */
         .chat-area {
             background: rgba(255,255,255,0.08);
@@ -166,44 +214,7 @@
             display: flex;
             flex-direction: column;
             flex: 1;
-        }
-
-        .chat-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 15px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid rgba(255,255,255,0.2);
-        }
-
-        .chat-header h3 {
-            color: white;
-        }
-
-        .voice-btn, .stop-speech-btn {
-            background: rgba(255,255,255,0.2);
-            border: none;
-            color: white;
-            padding: 8px 15px;
-            border-radius: 20px;
-            cursor: pointer;
-            font-size: 0.8rem;
-            margin-left: 8px;
-        }
-
-        .voice-btn:hover, .stop-speech-btn:hover {
-            background: #667eea;
-        }
-
-        .voice-btn.listening {
-            background: #e74c3c;
-            animation: pulse 1s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.7; }
+            min-height: 400px;
         }
 
         .chat-messages {
@@ -211,6 +222,7 @@
             overflow-y: auto;
             margin-bottom: 15px;
             padding: 10px;
+            max-height: calc(100% - 80px);
         }
 
         .message {
@@ -260,6 +272,7 @@
         .chat-input {
             display: flex;
             gap: 10px;
+            margin-top: 15px;
         }
 
         .chat-input input {
@@ -367,6 +380,16 @@
         .submit-test-btn:hover {
             background: #218838;
         }
+
+        .voice-active {
+            background: #e74c3c;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
     </style>
 </head>
 <body>
@@ -377,22 +400,24 @@
         </div>
 
         <div class="main-area">
-            <div class="explanation-area" id="explanation-area" style="display: none;">
-                <div class="explanation-text" id="explanation-text"></div>
-                <div class="explanation-buttons">
-                    <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
-                    <button class="btn btn-primary" onclick="startTest()">✅ Перейти к тестам</button>
+            <!-- ВЕРХНЯЯ ЗАКРЕПЛЕННАЯ ПАНЕЛЬ -->
+            <div class="sticky-panel" id="sticky-panel" style="display: none;">
+                <div class="topic-header">
+                    <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
+                    <div class="action-buttons">
+                        <button class="btn btn-secondary" id="repeat-explain-btn" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
+                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">✅ Перейти к тестам</button>
+                        <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
+                        <button class="btn btn-danger" id="stop-speech-btn" onclick="stopSpeaking()">⏹️ Остановить</button>
+                    </div>
+                </div>
+                <div class="explanation-content" id="explanation-content">
+                    <div class="explanation-text" id="explanation-text"></div>
                 </div>
             </div>
 
+            <!-- ЧАТ ОБЛАСТЬ -->
             <div class="chat-area">
-                <div class="chat-header">
-                    <h3>💬 Чат с AI-репетитором</h3>
-                    <div>
-                        <button class="stop-speech-btn" onclick="stopSpeaking()">⏹️ Остановить</button>
-                        <button class="voice-btn" id="voice-btn" onclick="toggleVoiceInput()">🎤 Голосовой ввод</button>
-                    </div>
-                </div>
                 <div class="chat-messages" id="chat-messages">
                     <div class="message bot">
                         <div class="message-content">
@@ -431,7 +456,6 @@
             currentUtterance.pitch = 1.1;
             currentUtterance.volume = 1;
 
-            // Выбираем более натуральный голос
             const voices = speechSynthesis.getVoices();
             const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && voice.name.includes('Google'));
             if (russianVoice) {
@@ -465,7 +489,6 @@
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-            // Озвучиваем только если autoSpeak = true И это не сообщение о тесте
             const isTestMessage = text.includes('ТЕСТ') || text.includes('Генерирую тест') || text.includes('Результат') || text.includes('правильный ответ');
             if (sender === 'bot' && autoSpeak && !isTestMessage) {
                 speakText(cleanText);
@@ -504,17 +527,17 @@
         function startVoiceInput() {
             recognition.start();
             isListening = true;
-            const btn = document.getElementById('voice-btn');
-            btn.classList.add('listening');
+            const btn = document.getElementById('voice-input-btn');
+            btn.classList.add('voice-active');
             btn.innerHTML = '🔴 Слушаю...';
         }
 
         function stopVoiceInput() {
             if (recognition) try { recognition.stop(); } catch(e) {}
             isListening = false;
-            const btn = document.getElementById('voice-btn');
-            btn.classList.remove('listening');
-            btn.innerHTML = '🎤 Голосовой ввод';
+            const btn = document.getElementById('voice-input-btn');
+            btn.classList.remove('voice-active');
+            btn.innerHTML = '🎤 Спросить голосом';
         }
 
         // ========== ЗАГРУЗКА ТЕМ ==========
@@ -578,8 +601,14 @@
             currentTopic = topic;
             testMode = false;
             currentTests = [];
-            document.getElementById('explanation-area').style.display = 'block';
+
+            // Показываем верхнюю панель
+            const panel = document.getElementById('sticky-panel');
+            panel.style.display = 'block';
+            document.getElementById('current-topic-title').innerHTML = topic.title;
+
             addMessage('bot', `Давай разберём тему: "${topic.title}"...`, true);
+
             try {
                 const response = await fetch(`${API_URL}/explain`, {
                     method: 'POST',
@@ -588,8 +617,13 @@
                 });
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
-                document.getElementById('explanation-text').innerHTML = currentExplanation.replace(/\n/g, '<br>');
-                // ПОЛНЫЙ ТЕКСТ без обрезания
+
+                // Показываем объяснение в верхней панели
+                const explanationDiv = document.getElementById('explanation-content');
+                const explanationText = document.getElementById('explanation-text');
+                explanationText.innerHTML = currentExplanation.replace(/\n/g, '<br>');
+                explanationDiv.style.display = 'block';
+
                 addMessage('bot', currentExplanation, true);
             } catch (error) {
                 addMessage('bot', 'Не удалось загрузить объяснение темы.');
@@ -598,7 +632,8 @@
 
         function repeatExplanation() {
             if (currentExplanation) {
-                document.getElementById('explanation-text').innerHTML = currentExplanation.replace(/\n/g, '<br>');
+                const explanationText = document.getElementById('explanation-text');
+                explanationText.innerHTML = currentExplanation.replace(/\n/g, '<br>');
                 addMessage('bot', currentExplanation, true);
             }
         }
@@ -717,7 +752,6 @@
 
             userAnswers = newAnswers;
 
-            // Удаляем сообщение с тестом
             const messagesDiv = document.getElementById('chat-messages');
             const botMessages = messagesDiv.querySelectorAll('.message.bot');
             if (botMessages.length > 0) {
@@ -828,7 +862,6 @@
         // Инициализация
         loadTopics();
 
-        // Загружаем голоса при старте
         if (speechSynthesis) {
             speechSynthesis.getVoices();
         }
