@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🐼 Math Tutor — AI-репетитор по математике</title>
+    <title>Math Tutor — AI-репетитор по математике</title>
     <style>
         * {
             margin: 0;
@@ -156,15 +156,6 @@
             background: rgba(255,255,255,0.3);
         }
 
-        .btn-success {
-            background: #28a745;
-            color: white;
-        }
-
-        .btn-success:hover {
-            background: #218838;
-        }
-
         /* ЧАТ ОБЛАСТЬ */
         .chat-area {
             background: rgba(255,255,255,0.08);
@@ -190,7 +181,7 @@
             color: white;
         }
 
-        .voice-btn {
+        .voice-btn, .stop-speech-btn {
             background: rgba(255,255,255,0.2);
             border: none;
             color: white;
@@ -198,9 +189,10 @@
             border-radius: 20px;
             cursor: pointer;
             font-size: 0.8rem;
+            margin-left: 8px;
         }
 
-        .voice-btn:hover {
+        .voice-btn:hover, .stop-speech-btn:hover {
             background: #667eea;
         }
 
@@ -219,8 +211,6 @@
             overflow-y: auto;
             margin-bottom: 15px;
             padding: 10px;
-            max-height: none;
-            height: calc(100% - 80px);
         }
 
         .message {
@@ -250,6 +240,21 @@
             background: rgba(255,255,255,0.1);
             color: #ddd;
             border-bottom-left-radius: 4px;
+        }
+
+        .speak-btn {
+            background: rgba(102,126,234,0.5);
+            border: none;
+            color: white;
+            padding: 5px 12px;
+            border-radius: 15px;
+            margin-top: 8px;
+            cursor: pointer;
+            font-size: 0.7rem;
+        }
+
+        .speak-btn:hover {
+            background: #667eea;
         }
 
         .chat-input {
@@ -285,54 +290,6 @@
             background: #5a67d8;
         }
 
-        /* Тестовая область */
-        .test-area {
-            background: rgba(255,255,255,0.08);
-            border-radius: 20px;
-            padding: 20px;
-            margin-top: 15px;
-            border: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .question-item {
-            margin-bottom: 20px;
-            padding: 15px;
-            background: rgba(255,255,255,0.05);
-            border-radius: 12px;
-        }
-
-        .question-text {
-            color: white;
-            margin-bottom: 10px;
-            font-size: 1rem;
-        }
-
-        .options {
-            display: flex;
-            gap: 15px;
-            flex-wrap: wrap;
-        }
-
-        .option {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: #ddd;
-        }
-
-        .option input {
-            margin: 0;
-        }
-
-        .number-input {
-            padding: 8px;
-            border-radius: 8px;
-            border: 1px solid rgba(255,255,255,0.2);
-            background: rgba(255,255,255,0.1);
-            color: white;
-            width: 100px;
-        }
-
         /* Прогресс */
         .progress-stats {
             margin-bottom: 15px;
@@ -359,19 +316,67 @@
             background: #667eea;
             border-radius: 4px;
         }
+
+        /* Стили для тестов */
+        .test-container {
+            background: rgba(0,0,0,0.3);
+            border-radius: 15px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .test-container h4 {
+            color: #00ff9d;
+            margin-bottom: 15px;
+        }
+        .test-question {
+            margin-bottom: 20px;
+            padding: 10px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+        }
+        .test-question-text {
+            color: white;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        .test-options {
+            margin-left: 20px;
+        }
+        .test-option {
+            display: block;
+            margin: 8px 0;
+            cursor: pointer;
+            color: #ddd;
+        }
+        .test-option input {
+            margin-right: 10px;
+        }
+        .test-number-input {
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.1);
+            color: white;
+            width: 150px;
+        }
+        .submit-test-btn {
+            margin-top: 15px;
+            width: 100%;
+            background: #28a745;
+        }
+        .submit-test-btn:hover {
+            background: #218838;
+        }
     </style>
 </head>
 <body>
     <div class="container">
-        <!-- ЛЕВАЯ ПАНЕЛЬ: СПИСОК ТЕМ -->
         <div class="sidebar">
             <h2>📚 Темы для изучения</h2>
             <div id="topics-list"></div>
         </div>
 
-        <!-- ОСНОВНАЯ ОБЛАСТЬ -->
         <div class="main-area">
-            <!-- ОБЛАСТЬ ОБЪЯСНЕНИЯ -->
             <div class="explanation-area" id="explanation-area" style="display: none;">
                 <div class="explanation-text" id="explanation-text"></div>
                 <div class="explanation-buttons">
@@ -380,16 +385,18 @@
                 </div>
             </div>
 
-            <!-- ЧАТ ОБЛАСТЬ -->
             <div class="chat-area">
                 <div class="chat-header">
                     <h3>💬 Чат с AI-репетитором</h3>
-                    <button class="voice-btn" id="voice-btn" onclick="toggleVoiceInput()">🎤 Голосовой ввод</button>
+                    <div>
+                        <button class="stop-speech-btn" onclick="stopSpeaking()">⏹️ Остановить</button>
+                        <button class="voice-btn" id="voice-btn" onclick="toggleVoiceInput()">🎤 Голосовой ввод</button>
+                    </div>
                 </div>
                 <div class="chat-messages" id="chat-messages">
                     <div class="message bot">
                         <div class="message-content">
-                            Привет! Я твой AI-репетитор по математике. Выбери тему слева, и я помогу тебе её освоить! 😊
+                            Привет! Я твой AI-репетитор по математике. Выбери тему слева, и я помогу тебе её освоить!
                         </div>
                     </div>
                 </div>
@@ -402,32 +409,54 @@
     </div>
 
     <script>
-        // Конфигурация
         const API_URL = 'https://math-tutor-nqy3.onrender.com';
-
-        // Состояние
         let topics = [];
         let currentTopic = null;
         let currentExplanation = '';
         let currentTests = [];
         let testMode = false;
         let userAnswers = [];
-        let currentQuestionIndex = 0;
         let isListening = false;
         let recognition = null;
+        let speechSynthesis = window.speechSynthesis;
+        let currentUtterance = null;
 
-        // Объекты для примеров (10+ разных предметов)
-        const analogyItems = [
-            'конфет', 'яблок', 'апельсинов', 'мячей', 'книг', 'карандашей',
-            'машинок', 'кубиков', 'наклеек', 'звёздочек', 'солдатиков',
-            'конструкторов', 'пицц', 'печений', 'шоколадок'
-        ];
-
-        function getRandomItem() {
-            return analogyItems[Math.floor(Math.random() * analogyItems.length)];
+        // ========== ГОЛОСОВАЯ ОЗВУЧКА ==========
+        function speakText(text) {
+            if (currentUtterance) speechSynthesis.cancel();
+            let cleanText = text.replace(/[*_#]/g, '').replace(/[0-9]+[.)]/g, '');
+            currentUtterance = new SpeechSynthesisUtterance(cleanText);
+            currentUtterance.lang = 'ru-RU';
+            currentUtterance.rate = 0.9;
+            currentUtterance.pitch = 1.0;
+            speechSynthesis.speak(currentUtterance);
         }
 
-        // Инициализация голосового распознавания
+        function stopSpeaking() {
+            if (currentUtterance) {
+                speechSynthesis.cancel();
+                currentUtterance = null;
+            }
+        }
+
+        // ========== СООБЩЕНИЯ В ЧАТ ==========
+        function addMessage(sender, text, autoSpeak = false) {
+            const messagesDiv = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            const cleanText = text.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '');
+            messageDiv.innerHTML = `
+                <div class="message-content">
+                    ${text}
+                    ${sender === 'bot' ? `<button class="speak-btn" onclick="speakText('${cleanText.replace(/'/g, "\\'")}')">🔊 Озвучить</button>` : ''}
+                </div>
+            `;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            if (sender === 'bot' && autoSpeak) speakText(cleanText);
+        }
+
+        // ========== ГОЛОСОВОЙ ВВОД ==========
         function initSpeechRecognition() {
             if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
                 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -435,250 +464,239 @@
                 recognition.lang = 'ru-RU';
                 recognition.continuous = false;
                 recognition.interimResults = false;
-
                 recognition.onresult = function(event) {
-                    const transcript = event.results[0][0].transcript;
-                    document.getElementById('question-input').value = transcript;
+                    document.getElementById('question-input').value = event.results[0][0].transcript;
                     askQuestion();
                     stopVoiceInput();
                 };
-
-                recognition.onerror = function(event) {
-                    console.error('Speech error:', event.error);
-                    stopVoiceInput();
-                    addMessage('bot', '❌ Не удалось распознать голос. Попробуй ещё раз или напиши вопрос.');
-                };
-
-                recognition.onend = function() {
-                    stopVoiceInput();
-                };
-
+                recognition.onerror = function() { stopVoiceInput(); addMessage('bot', 'Не удалось распознать голос.'); };
+                recognition.onend = function() { stopVoiceInput(); };
                 return true;
-            } else {
-                console.warn('Speech recognition not supported');
-                return false;
             }
+            return false;
         }
 
         function toggleVoiceInput() {
-            if (!recognition) {
-                if (!initSpeechRecognition()) {
-                    addMessage('bot', '❌ Голосовой ввод не поддерживается в твоём браузере. Попробуй Google Chrome.');
-                    return;
-                }
+            if (!recognition && !initSpeechRecognition()) {
+                addMessage('bot', 'Голосовой ввод не поддерживается в этом браузере.');
+                return;
             }
-
-            if (isListening) {
-                stopVoiceInput();
-            } else {
-                startVoiceInput();
-            }
+            if (isListening) stopVoiceInput();
+            else startVoiceInput();
         }
 
         function startVoiceInput() {
-            try {
-                recognition.start();
-                isListening = true;
-                const btn = document.getElementById('voice-btn');
-                btn.classList.add('listening');
-                btn.innerHTML = '🔴 Слушаю...';
-                addMessage('bot', '🎤 Слушаю... Говори чётко!');
-            } catch (e) {
-                console.error('Start error:', e);
-            }
+            recognition.start();
+            isListening = true;
+            const btn = document.getElementById('voice-btn');
+            btn.classList.add('listening');
+            btn.innerHTML = '🔴 Слушаю...';
         }
 
         function stopVoiceInput() {
-            if (recognition) {
-                try {
-                    recognition.stop();
-                } catch(e) {}
-            }
+            if (recognition) try { recognition.stop(); } catch(e) {}
             isListening = false;
             const btn = document.getElementById('voice-btn');
             btn.classList.remove('listening');
             btn.innerHTML = '🎤 Голосовой ввод';
         }
 
-        // Загрузка тем из Supabase
+        // ========== ЗАГРУЗКА ТЕМ ==========
         async function loadTopics() {
             try {
                 const response = await fetch(`${API_URL}/topics?user_id=test`);
                 topics = await response.json();
-                console.log('Получено тем:', topics.length);
                 renderTopics();
                 updateStats();
             } catch (error) {
-                console.error('Ошибка загрузки тем:', error);
-                document.getElementById('topics-list').innerHTML = '<p style="color:white;">❌ Ошибка загрузки тем</p>';
+                document.getElementById('topics-list').innerHTML = '<p style="color:white;">Ошибка загрузки тем</p>';
             }
         }
 
-        // Отображение тем в левой панели
         function renderTopics() {
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
-
             const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
-
-            // Разбиваем по классам
             const topicsByClass = {};
             topics.forEach(topic => {
                 const classNum = topic.class_num;
                 if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
                 topicsByClass[classNum].push(topic);
             });
-
-            const sortedClasses = Object.keys(topicsByClass).sort((a,b) => a - b);
-
-            for (let classNum of sortedClasses) {
+            for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
                 const classDiv = document.createElement('div');
                 classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС</div>`;
                 container.appendChild(classDiv);
-
-                const sortedTopics = topicsByClass[classNum].sort((a,b) => a.order_num - b.order_num);
-
-                sortedTopics.forEach(topic => {
+                topicsByClass[classNum].sort((a,b) => a.order_num - b.order_num).forEach(topic => {
                     const isCompleted = completedTopics.includes(topic.id);
-                    let isUnlocked = false;
-
-                    if (classNum == 1 && topic.order_num == 1) {
-                        isUnlocked = true;
-                    } else {
-                        const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
-                        if (prevTopic && completedTopics.includes(prevTopic.id)) {
-                            isUnlocked = true;
-                        }
-                    }
-
-                    let statusClass = 'locked';
-                    if (isCompleted) statusClass = 'completed';
-                    else if (isUnlocked) statusClass = 'unlocked';
-
+                    let isUnlocked = (classNum == 1 && topic.order_num == 1) ||
+                        (topicsByClass[classNum].find(t => t.order_num === topic.order_num - 1)?.id &&
+                         completedTopics.includes(topicsByClass[classNum].find(t => t.order_num === topic.order_num - 1).id));
+                    let statusClass = isCompleted ? 'completed' : (isUnlocked ? 'unlocked' : 'locked');
                     const div = document.createElement('div');
                     div.className = `topic-item ${statusClass}`;
-                    if (!isCompleted && isUnlocked) {
-                        div.onclick = () => selectTopic(topic);
-                    }
-                    div.innerHTML = `
-                        <div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
-                        <div class="topic-title">${topic.title}</div>
-                    `;
+                    if (!isCompleted && isUnlocked) div.onclick = () => selectTopic(topic);
+                    div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
+                                    <div class="topic-title">${topic.title}</div>`;
                     container.appendChild(div);
                 });
             }
         }
 
-        // Выбор темы
+        function updateStats() {
+            const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+            const total = topics.length;
+            const progress = total > 0 ? Math.round(completed.length / total * 100) : 0;
+            const existingStats = document.querySelector('.progress-stats');
+            if (existingStats) existingStats.remove();
+            const statsDiv = document.createElement('div');
+            statsDiv.className = 'progress-stats';
+            statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completed.length}/${total} тем)</span>`;
+            const sidebar = document.querySelector('.sidebar');
+            if (sidebar.firstChild) sidebar.insertBefore(statsDiv, sidebar.firstChild);
+            else sidebar.appendChild(statsDiv);
+        }
+
+        // ========== ВЫБОР ТЕМЫ ==========
         async function selectTopic(topic) {
             currentTopic = topic;
             testMode = false;
             currentTests = [];
-            userAnswers = [];
-            currentQuestionIndex = 0;
-
             document.getElementById('explanation-area').style.display = 'block';
-
-            addMessage('bot', `🤔 Давай разберём тему: "${topic.title}"...`);
-
+            addMessage('bot', `Давай разберём тему: "${topic.title}"...`, true);
             try {
                 const response = await fetch(`${API_URL}/explain`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        topic_id: topic.id,
-                        topic_title: topic.title
-                    })
+                    body: JSON.stringify({ topic_id: topic.id, topic_title: topic.title })
                 });
-
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
-
                 document.getElementById('explanation-text').innerHTML = currentExplanation.replace(/\n/g, '<br>');
-
-                addMessage('bot', `📖 ${currentExplanation.substring(0, 300)}...`);
-
+                addMessage('bot', currentExplanation.substring(0, 500) + '...', true);
             } catch (error) {
-                console.error('Ошибка:', error);
-                addMessage('bot', '❌ Не удалось загрузить объяснение темы.');
+                addMessage('bot', 'Не удалось загрузить объяснение темы.');
             }
         }
 
         function repeatExplanation() {
             if (currentExplanation) {
                 document.getElementById('explanation-text').innerHTML = currentExplanation.replace(/\n/g, '<br>');
-                addMessage('bot', `📖 Повторяю: ${currentExplanation.substring(0, 300)}...`);
-            } else if (currentTopic) {
-                selectTopic(currentTopic);
+                addMessage('bot', currentExplanation.substring(0, 500) + '...', true);
             }
         }
 
-        // Начать тест (4 примера + 1 задача)
+        // ========== ТЕСТЫ ==========
         async function startTest() {
-            addMessage('bot', '📝 Генерирую тест: 4 примера и 1 задача...');
-
+            addMessage('bot', 'Генерирую тест...', true);
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        topic_id: currentTopic.id,
-                        topic_title: currentTopic.title,
-                        num_questions: 5
-                    })
+                    body: JSON.stringify({ topic_id: currentTopic.id, topic_title: currentTopic.title, num_questions: 5 })
                 });
-
                 const data = await response.json();
                 currentTests = data.questions || [];
+                if (currentTests.length === 0) {
+                    currentTests = [
+                        {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
+                        {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
+                        {type: "number", text: "100 - 45 = ?", correct: 55},
+                        {type: "choice", text: "8 x 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
+                        {type: "number", text: "Задача: У Маши было 15 яблок, она отдала 7. Сколько осталось?", correct: 8}
+                    ];
+                }
                 testMode = true;
                 userAnswers = [];
-                currentQuestionIndex = 0;
                 displayTest();
-
             } catch (error) {
-                console.error('Ошибка:', error);
-                addMessage('bot', '❌ Не удалось сгенерировать тест');
+                addMessage('bot', 'Не удалось сгенерировать тест');
             }
         }
 
-        // Отображение теста
         function displayTest() {
-            let testHtml = '📝 ТЕСТ ПО ТЕМЕ\n\n';
+            let testHtml = `
+                <div class="test-container">
+                    <h4>📝 ТЕСТ ПО ТЕМЕ</h4>
+            `;
             currentTests.forEach((q, idx) => {
-                testHtml += `${idx + 1}. ${q.text}\n`;
+                testHtml += `
+                    <div class="test-question">
+                        <div class="test-question-text">${idx + 1}. ${q.text}</div>
+                        <div class="test-options" id="question-${idx}">
+                `;
                 if (q.options) {
-                    q.options.forEach(opt => {
-                        testHtml += `   ○ ${opt}\n`;
+                    q.options.forEach((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
+                        testHtml += `
+                            <label class="test-option">
+                                <input type="radio" name="q${idx}" value="${opt}">
+                                ${letter}. ${opt}
+                            </label>
+                        `;
                     });
+                } else {
+                    testHtml += `
+                        <input type="number" id="answer-${idx}" class="test-number-input" placeholder="Введи число">
+                    `;
                 }
-                testHtml += '\n';
+                testHtml += `</div></div>`;
             });
-            testHtml += '✏️ Отвечай по очереди, я проверю!';
-
+            testHtml += `
+                    <button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button>
+                </div>
+            `;
             addMessage('bot', testHtml);
-            addMessage('bot', '💡 Напиши ответ на первый вопрос в чат!');
         }
 
-        // Проверка ответа
-        function checkAnswer(question, userAnswer) {
-            if (question.type === 'number') {
-                return parseInt(userAnswer) === question.correct;
-            } else if (question.type === 'choice') {
-                return userAnswer.trim().toUpperCase() === question.correct.toUpperCase();
+        function submitTestAnswers() {
+            const newAnswers = [];
+            let allAnswered = true;
+            for (let i = 0; i < currentTests.length; i++) {
+                const question = currentTests[i];
+                let userAnswer = null;
+                if (question.options) {
+                    const selected = document.querySelector(`input[name="q${i}"]:checked`);
+                    if (selected) userAnswer = selected.value;
+                    else allAnswered = false;
+                } else {
+                    const input = document.getElementById(`answer-${i}`);
+                    if (input && input.value) userAnswer = input.value;
+                    else allAnswered = false;
+                }
+                if (userAnswer !== null) {
+                    const isCorrect = checkAnswer(question, userAnswer);
+                    newAnswers.push({ question: question.text, answer: userAnswer, is_correct: isCorrect });
+                }
             }
+            if (!allAnswered) {
+                addMessage('bot', 'Пожалуйста, ответь на все вопросы!', true);
+                return;
+            }
+            userAnswers = newAnswers;
+            const messagesDiv = document.getElementById('chat-messages');
+            const botMessages = messagesDiv.querySelectorAll('.message.bot');
+            if (botMessages.length > 0) {
+                const lastBotMsg = botMessages[botMessages.length - 1];
+                if (lastBotMsg && lastBotMsg.textContent.includes('ТЕСТ ПО ТЕМЕ')) {
+                    messagesDiv.removeChild(lastBotMsg);
+                }
+            }
+            checkTestResults();
+        }
+
+        function checkAnswer(question, userAnswer) {
+            if (question.type === 'number') return parseInt(userAnswer) === question.correct;
+            if (question.type === 'choice') return userAnswer.trim().toUpperCase() === question.correct.toUpperCase();
             return false;
         }
 
-        // Отправка результатов теста
-        async function submitTestResults() {
+        async function checkTestResults() {
             const correctCount = userAnswers.filter(a => a.is_correct).length;
             const score = Math.round(correctCount / currentTests.length * 100);
-
-            addMessage('bot', `📊 Результат теста: ${correctCount}/${currentTests.length} (${score}%)`);
-
+            addMessage('bot', `Результат теста: ${correctCount}/${currentTests.length} (${score}%)`, true);
             if (score >= 80) {
-                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!');
-
+                addMessage('bot', 'Поздравляю! Ты отлично справился! Тема пройдена!', true);
                 const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
                 if (!completed.includes(currentTopic.id)) {
                     completed.push(currentTopic.id);
@@ -686,56 +704,26 @@
                     renderTopics();
                     updateStats();
                 }
+                testMode = false;
+                currentTests = [];
             } else {
-                addMessage('bot', '📚 Хорошая попытка! Давай попробуем ещё раз. Я сгенерирую новый тест.');
+                addMessage('bot', 'Хорошая попытка! Давай попробуем ещё раз.', true);
                 await startTest();
             }
-
-            testMode = false;
-            currentTests = [];
-            userAnswers = [];
-            currentQuestionIndex = 0;
         }
 
-        // Задать вопрос AI
+        // ========== ЧАТ ==========
         async function askQuestion() {
             const input = document.getElementById('question-input');
             const question = input.value.trim();
-
             if (!question) return;
-
             addMessage('user', question);
             input.value = '';
-
-            // Режим теста
-            if (testMode && currentQuestionIndex < currentTests.length) {
-                const isCorrect = checkAnswer(currentTests[currentQuestionIndex], question);
-                userAnswers.push({
-                    question: currentTests[currentQuestionIndex].text,
-                    answer: question,
-                    is_correct: isCorrect
-                });
-
-                if (isCorrect) {
-                    addMessage('bot', '✅ Правильно! Молодец!');
-                } else {
-                    const correctAns = currentTests[currentQuestionIndex].correct;
-                    addMessage('bot', `❌ Неправильно. Правильный ответ: ${correctAns}. Не переживай, в следующий раз получится!`);
-                }
-
-                currentQuestionIndex++;
-
-                if (currentQuestionIndex >= currentTests.length) {
-                    await submitTestResults();
-                } else {
-                    addMessage('bot', `📝 Теперь вопрос ${currentQuestionIndex + 1}: ${currentTests[currentQuestionIndex].text}`);
-                }
+            if (testMode) {
+                addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.', true);
                 return;
             }
-
-            // Обычный вопрос к AI
-            addMessage('bot', '🤔 Думаю...');
-
+            addMessage('bot', 'Думаю...');
             try {
                 const response = await fetch(`${API_URL}/chat`, {
                     method: 'POST',
@@ -747,64 +735,24 @@
                         explanation: currentExplanation
                     })
                 });
-
                 const data = await response.json();
-
                 const messagesDiv = document.getElementById('chat-messages');
-                messagesDiv.removeChild(messagesDiv.lastChild);
-
-                let answer = data.answer;
-                // Убираем звёздочки и заменяем слова на знаки
-                answer = answer.replace(/\*\*/g, '');
-                answer = answer.replace(/сложите?/gi, '');
-                answer = answer.replace(/умножьте?/gi, '×');
-                answer = answer.replace(/разделите?/gi, '÷');
-                answer = answer.replace(/вычтите?/gi, '−');
-
-                addMessage('bot', answer);
-
-            } catch (error) {
-                console.error('Ошибка:', error);
-                const messagesDiv = document.getElementById('chat-messages');
-                if (messagesDiv.lastChild?.textContent?.includes('Думаю')) {
+                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) {
                     messagesDiv.removeChild(messagesDiv.lastChild);
                 }
-                addMessage('bot', '❌ Ошибка соединения. Попробуй позже.');
-            }
-        }
-
-        function addMessage(sender, text) {
-            const messagesDiv = document.getElementById('chat-messages');
-            const messageDiv = document.createElement('div');
-            messageDiv.className = `message ${sender}`;
-            messageDiv.innerHTML = `<div class="message-content">${text.replace(/\n/g, '<br>')}</div>`;
-            messagesDiv.appendChild(messageDiv);
-            messagesDiv.scrollTop = messagesDiv.scrollHeight;
-        }
-
-        function updateStats() {
-            const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
-            const total = topics.length;
-            const completedCount = completed.length;
-            const progress = total > 0 ? Math.round(completedCount / total * 100) : 0;
-
-            const existingStats = document.querySelector('.progress-stats');
-            if (existingStats) existingStats.remove();
-
-            const statsDiv = document.createElement('div');
-            statsDiv.className = 'progress-stats';
-            statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completedCount}/${total} тем)</span>`;
-
-            const sidebar = document.querySelector('.sidebar');
-            if (sidebar.firstChild) {
-                sidebar.insertBefore(statsDiv, sidebar.firstChild);
-            } else {
-                sidebar.appendChild(statsDiv);
+                let answer = data.answer;
+                answer = answer.replace(/\*\*/g, '').replace(/сложите?/gi, '').replace(/умножьте?/gi, 'x').replace(/разделите?/gi, '/').replace(/вычтите?/gi, '-');
+                addMessage('bot', answer, true);
+            } catch (error) {
+                const messagesDiv = document.getElementById('chat-messages');
+                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) {
+                    messagesDiv.removeChild(messagesDiv.lastChild);
+                }
+                addMessage('bot', 'Ошибка соединения. Попробуй позже.');
             }
         }
 
         // Инициализация
-        initSpeechRecognition();
         loadTopics();
     </script>
 </body>
