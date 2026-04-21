@@ -427,8 +427,19 @@
             let cleanText = text.replace(/[*_#]/g, '').replace(/[0-9]+[.)]/g, '');
             currentUtterance = new SpeechSynthesisUtterance(cleanText);
             currentUtterance.lang = 'ru-RU';
-            currentUtterance.rate = 0.9;
-            currentUtterance.pitch = 1.0;
+            currentUtterance.rate = 0.85;
+            currentUtterance.pitch = 1.1;
+            currentUtterance.volume = 1;
+
+            // Выбираем более натуральный голос
+            const voices = speechSynthesis.getVoices();
+            const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && voice.name.includes('Google'));
+            if (russianVoice) {
+                currentUtterance.voice = russianVoice;
+            } else if (voices.find(voice => voice.lang === 'ru-RU')) {
+                currentUtterance.voice = voices.find(voice => voice.lang === 'ru-RU');
+            }
+
             speechSynthesis.speak(currentUtterance);
         }
 
@@ -453,7 +464,12 @@
             `;
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
-            if (sender === 'bot' && autoSpeak) speakText(cleanText);
+
+            // Озвучиваем только если autoSpeak = true И это не сообщение о тесте
+            const isTestMessage = text.includes('ТЕСТ') || text.includes('Генерирую тест') || text.includes('Результат') || text.includes('правильный ответ');
+            if (sender === 'bot' && autoSpeak && !isTestMessage) {
+                speakText(cleanText);
+            }
         }
 
         // ========== ГОЛОСОВОЙ ВВОД ==========
@@ -573,7 +589,8 @@
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
                 document.getElementById('explanation-text').innerHTML = currentExplanation.replace(/\n/g, '<br>');
-                addMessage('bot', currentExplanation.substring(0, 500) + '...', true);
+                // ПОЛНЫЙ ТЕКСТ без обрезания
+                addMessage('bot', currentExplanation, true);
             } catch (error) {
                 addMessage('bot', 'Не удалось загрузить объяснение темы.');
             }
@@ -582,13 +599,13 @@
         function repeatExplanation() {
             if (currentExplanation) {
                 document.getElementById('explanation-text').innerHTML = currentExplanation.replace(/\n/g, '<br>');
-                addMessage('bot', currentExplanation.substring(0, 500) + '...', true);
+                addMessage('bot', currentExplanation, true);
             }
         }
 
         // ========== ТЕСТЫ ==========
         async function startTest() {
-            addMessage('bot', 'Генерирую тест...', true);
+            addMessage('bot', 'Генерирую тест...');
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -603,7 +620,7 @@
                         {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
                         {type: "number", text: "100 - 45 = ?", correct: 55},
                         {type: "choice", text: "8 x 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
-                        {type: "number", text: "Задача: У Маши было 15 яблок, она отдала 7. Сколько осталось?", correct: 8}
+                        {type: "number", text: "У Маши было 15 яблок, она отдала 7. Сколько осталось?", correct: 8}
                     ];
                 }
                 testMode = true;
@@ -649,12 +666,28 @@
             addMessage('bot', testHtml);
         }
 
+        function checkAnswer(question, userAnswer) {
+            if (question.type === 'number') {
+                const userNum = parseInt(userAnswer);
+                const correctNum = parseInt(question.correct);
+                return userNum === correctNum;
+            }
+            if (question.type === 'choice') {
+                const user = userAnswer.trim().toLowerCase();
+                const correct = question.correct.toString().toLowerCase();
+                return user === correct;
+            }
+            return false;
+        }
+
         function submitTestAnswers() {
             const newAnswers = [];
             let allAnswered = true;
+
             for (let i = 0; i < currentTests.length; i++) {
                 const question = currentTests[i];
                 let userAnswer = null;
+
                 if (question.options) {
                     const selected = document.querySelector(`input[name="q${i}"]:checked`);
                     if (selected) userAnswer = selected.value;
@@ -664,16 +697,27 @@
                     if (input && input.value) userAnswer = input.value;
                     else allAnswered = false;
                 }
+
                 if (userAnswer !== null) {
                     const isCorrect = checkAnswer(question, userAnswer);
-                    newAnswers.push({ question: question.text, answer: userAnswer, is_correct: isCorrect });
+                    newAnswers.push({
+                        question: question.text,
+                        answer: userAnswer,
+                        is_correct: isCorrect,
+                        correct_answer: question.correct,
+                        type: question.type
+                    });
                 }
             }
+
             if (!allAnswered) {
-                addMessage('bot', 'Пожалуйста, ответь на все вопросы!', true);
+                addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
                 return;
             }
+
             userAnswers = newAnswers;
+
+            // Удаляем сообщение с тестом
             const messagesDiv = document.getElementById('chat-messages');
             const botMessages = messagesDiv.querySelectorAll('.message.bot');
             if (botMessages.length > 0) {
@@ -682,21 +726,46 @@
                     messagesDiv.removeChild(lastBotMsg);
                 }
             }
-            checkTestResults();
+
+            showTestResults();
         }
 
-        function checkAnswer(question, userAnswer) {
-            if (question.type === 'number') return parseInt(userAnswer) === question.correct;
-            if (question.type === 'choice') return userAnswer.trim().toUpperCase() === question.correct.toUpperCase();
-            return false;
-        }
-
-        async function checkTestResults() {
+        function showTestResults() {
             const correctCount = userAnswers.filter(a => a.is_correct).length;
             const score = Math.round(correctCount / currentTests.length * 100);
-            addMessage('bot', `Результат теста: ${correctCount}/${currentTests.length} (${score}%)`, true);
+
+            let resultsHtml = `
+                <div class="test-container">
+                    <h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4>
+                    <div style="text-align: center; font-size: 1.5rem; margin: 15px 0;">
+                        ${correctCount} / ${currentTests.length} (${score}%)
+                    </div>
+            `;
+
+            userAnswers.forEach((answer, idx) => {
+                const question = currentTests[idx];
+                const isCorrect = answer.is_correct;
+                const userAnswer = answer.answer;
+                const correctAnswer = answer.correct_answer;
+
+                resultsHtml += `
+                    <div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
+                        <div class="test-question-text">${idx + 1}. ${question.text}</div>
+                        <div style="margin-left: 20px;">
+                            <span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">
+                                Твой ответ: ${userAnswer}
+                            </span>
+                            ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${correctAnswer}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+
+            resultsHtml += `</div>`;
+            addMessage('bot', resultsHtml);
+
             if (score >= 80) {
-                addMessage('bot', 'Поздравляю! Ты отлично справился! Тема пройдена!', true);
+                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!', true);
                 const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
                 if (!completed.includes(currentTopic.id)) {
                     completed.push(currentTopic.id);
@@ -707,8 +776,10 @@
                 testMode = false;
                 currentTests = [];
             } else {
-                addMessage('bot', 'Хорошая попытка! Давай попробуем ещё раз.', true);
-                await startTest();
+                addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.', true);
+                setTimeout(() => {
+                    startTest();
+                }, 3000);
             }
         }
 
@@ -719,10 +790,12 @@
             if (!question) return;
             addMessage('user', question);
             input.value = '';
+
             if (testMode) {
-                addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.', true);
+                addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.');
                 return;
             }
+
             addMessage('bot', 'Думаю...');
             try {
                 const response = await fetch(`${API_URL}/chat`, {
@@ -754,6 +827,11 @@
 
         // Инициализация
         loadTopics();
+
+        // Загружаем голоса при старте
+        if (speechSynthesis) {
+            speechSynthesis.getVoices();
+        }
     </script>
 </body>
 </html>
