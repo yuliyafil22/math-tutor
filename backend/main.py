@@ -90,16 +90,22 @@ async def generate_tests(request: dict):
         topic_title = request.get("topic_title", "")
         num_questions = request.get("num_questions", 5)
         prompt = f"""
-Сгенерируй {num_questions} тестов для 4 класса по теме: {topic_title}
+        Сгенерируй {num_questions} тестов для 4 класса по теме: {topic_title}
 
-Верни ТОЛЬКО JSON:
-{{
-    "questions": [
-        {{"type": "choice", "text": "вопрос", "options": ["A","B","C","D"], "correct": "A"}},
-        {{"type": "number", "text": "вопрос", "correct": 42}}
-    ]
-}}
-"""
+        ВАЖНЫЕ ПРАВИЛА:
+        1. Каждый вопрос должен иметь ТОЛЬКО ОДИН правильный ответ
+        2. Не используй вопросы типа "Какие из..." или "Выбери все..."
+        3. Формат вопросов: "Сколько будет 5 + 3?" или "Чему равно 7 - 2?"
+        4. Для вопросов с выбором ответа давай 4 варианта, где только 1 правильный
+
+        Верни ТОЛЬКО JSON:
+        {{
+            "questions": [
+                {{"type": "choice", "text": "Сколько будет 5 + 3?", "options": ["6", "7", "8", "9"], "correct": "8"}},
+                {{"type": "number", "text": "Сколько будет 10 - 4?", "correct": "6"}}
+            ]
+        }}
+        """
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": prompt}],
