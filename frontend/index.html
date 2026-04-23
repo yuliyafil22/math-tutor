@@ -438,66 +438,48 @@
             return normalized;
         }
 
-        function isAnswerCorrect(question, userAnswer) {
-    let correctValue = question.correct;
-    let userValue = userAnswer;
+        function evaluateMathExpression(text) {
+    // Извлекаем математическое выражение из текста вопроса
+    // Например: "Сколько будет 24 ÷ 6 + 7?" → "24 ÷ 6 + 7"
+    let expr = text
+        .replace(/Сколько будет /, '')
+        .replace(/\?$/, '')
+        .replace(/÷/g, '/')
+        .replace(/×/g, '*')
+        .replace(/−/g, '-');
 
-    // Если правильный ответ — буква, преобразуем в значение
+    // Пробуем вычислить
+    try {
+        // ВНИМАНИЕ: eval опасен, но для контролируемых выражений и локального использования допустим
+        // В продакшене лучше использовать math.js
+        const result = Function('"use strict";return (' + expr + ')')();
+        if (!isNaN(result) && isFinite(result)) {
+            return Math.round(result * 100) / 100; // Округляем до 2 знаков
+        }
+    } catch(e) {}
+    return null;
+}
+
+function isAnswerCorrect(question, userAnswer) {
+    // Сначала пробуем вычислить выражение из вопроса
+    const computedAnswer = evaluateMathExpression(question.text);
+    if (computedAnswer !== null) {
+        const normalizedComputed = normalizeAnswer(computedAnswer.toString());
+        const normalizedUser = normalizeAnswer(userAnswer);
+        console.log(`Вычислено: ${computedAnswer}, пользователь: ${userAnswer}`);
+        return normalizedComputed === normalizedUser;
+    }
+
+    // Если не получилось вычислить, используем правильный ответ от AI
+    let correctValue = question.correct;
     if (question.options && /^[A-D]$/i.test(correctValue)) {
         correctValue = getOptionValueByLetter(question, correctValue);
     }
 
-    // Для числовых ответов — дополнительная проверка
-    if (question.type === 'number' || question.options) {
-        // Пробуем вычислить выражение, если вопрос содержит математическое выражение
-        const expression = question.text;
-        const calculated = evaluateExpression(expression);
-        if (calculated !== null) {
-            correctValue = calculated.toString();
-            console.log(`Вычислили выражение "${expression}" = ${correctValue}`);
-        }
-    }
-
-    const normalizedUser = normalizeAnswer(userValue);
+    const normalizedUser = normalizeAnswer(userAnswer);
     const normalizedCorrect = normalizeAnswer(correctValue);
 
     return normalizedUser === normalizedCorrect;
-}
-
-// Функция для вычисления математического выражения из текста вопроса
-function evaluateExpression(text) {
-    // Ищем выражения вида "20 ÷ 4 + 5" или "3 × 8 - 12"
-    const patterns = [
-        /(\d+)\s*[÷/]\s*(\d+)\s*\+\s*(\d+)/,
-        /(\d+)\s*[÷/]\s*(\d+)\s*-\s*(\d+)/,
-        /(\d+)\s*[×*]\s*(\d+)\s*\+\s*(\d+)/,
-        /(\d+)\s*[×*]\s*(\d+)\s*-\s*(\d+)/,
-        /(\d+)\s*\+\s*(\d+)\s*[×*]\s*(\d+)/,
-        /(\d+)\s*-\s*(\d+)\s*[×*]\s*(\d+)/,
-        /(\d+)\s*\+\s*(\d+)\s*[÷/]\s*(\d+)/,
-        /(\d+)\s*-\s*(\d+)\s*[÷/]\s*(\d+)/
-    ];
-
-    for (const pattern of patterns) {
-        const match = text.match(pattern);
-        if (match) {
-            const a = parseInt(match[1]);
-            const b = parseInt(match[2]);
-            const c = parseInt(match[3]);
-
-            // Определяем операторы
-            let firstOp, secondOp;
-            if (text.includes('÷') || text.includes('/')) firstOp = '÷';
-            else if (text.includes('×') || text.includes('*')) firstOp = '×';
-            else if (text.includes('+')) firstOp = '+';
-            else if (text.includes('-')) firstOp = '-';
-
-            // Порядок действий: сначала умножение/деление, потом сложение/вычитание
-            // Но здесь проще: AI уже дал правильный ответ, мы только проверяем
-            return null; // Пока не усложняем, просто доверяем AI с новым промптом
-        }
-    }
-    return null;
 }
 
         function textToSpeechFormat(text) {
