@@ -417,9 +417,8 @@
         let recognition = null;
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
-        let isGeneratingTest = false; // Флаг для предотвращения двойной генерации
+        let isGeneratingTest = false;
 
-        // Преобразование буквенного ответа в значение
         function getOptionValueByLetter(question, letter) {
             if (!question.options) return null;
             const letterUpper = letter.toString().trim().toUpperCase();
@@ -508,7 +507,6 @@
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
 
-            // Не озвучиваем: Генерирую тест, Давай попробуем, Поздравляю, Результат теста
             const skipSpeak = text.includes('Генерирую тест') ||
                               text.includes('Давай попробуем') ||
                               text.includes('Поздравляю') ||
@@ -579,28 +577,50 @@
             container.innerHTML = '';
             const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
             const topicsByClass = {};
+
             topics.forEach(topic => {
                 const classNum = topic.class_num;
                 if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
                 topicsByClass[classNum].push(topic);
             });
+
+            let globalUnlocked = true;
+
             for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
                 const classDiv = document.createElement('div');
                 classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС</div>`;
                 container.appendChild(classDiv);
-                topicsByClass[classNum].sort((a,b) => a.order_num - b.order_num).forEach(topic => {
+
+                const sortedTopics = topicsByClass[classNum].sort((a,b) => a.order_num - b.order_num);
+
+                const allTopicsInClass = sortedTopics.map(t => t.id);
+                const allCompleted = allTopicsInClass.every(id => completedTopics.includes(id));
+
+                let classUnlocked = globalUnlocked;
+
+                sortedTopics.forEach(topic => {
                     const isCompleted = completedTopics.includes(topic.id);
-                    let isUnlocked = (classNum == 1 && topic.order_num == 1) ||
-                        (topicsByClass[classNum].find(t => t.order_num === topic.order_num - 1)?.id &&
-                         completedTopics.includes(topicsByClass[classNum].find(t => t.order_num === topic.order_num - 1).id));
-                    let statusClass = isCompleted ? 'completed' : (isUnlocked ? 'unlocked' : 'locked');
+                    let isUnlocked = classUnlocked || isCompleted;
+
+                    if (topic.order_num === 1 && classUnlocked) {
+                        isUnlocked = true;
+                    }
+
+                    let statusClass = 'locked';
+                    if (isCompleted) statusClass = 'completed';
+                    else if (isUnlocked) statusClass = 'unlocked';
+
                     const div = document.createElement('div');
                     div.className = `topic-item ${statusClass}`;
-                    if (isUnlocked) div.onclick = () => selectTopic(topic);
+                    if (isUnlocked) {
+                        div.onclick = () => selectTopic(topic);
+                    }
                     div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
                                     <div class="topic-title">${topic.title}</div>`;
                     container.appendChild(div);
                 });
+
+                globalUnlocked = allCompleted;
             }
         }
 
@@ -675,7 +695,6 @@
         }
 
         async function startTest() {
-            // Предотвращаем двойной вызов
             if (isGeneratingTest) {
                 console.log('Тест уже генерируется, пропускаем');
                 return;
