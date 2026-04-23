@@ -382,9 +382,9 @@
                     <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
                     <div class="action-buttons">
                         <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
-                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">✅ Перейти к тестам</button>
+                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
-                        <button class="btn btn-danger" onclick="stopSpeaking()">⏹️ Остановить</button>
+                        <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">🔊 Остановить</button>
                     </div>
                 </div>
             </div>
@@ -418,6 +418,7 @@
         let speechSynthesis = window.speechSynthesis;
         let currentUtterance = null;
         let isGeneratingTest = false;
+        let isSpeaking = false;
 
         function getOptionValueByLetter(question, letter) {
             if (!question.options) return null;
@@ -497,31 +498,82 @@ function isAnswerCorrect(question, userAnswer) {
         }
 
         function speakText(text) {
-            if (currentUtterance) speechSynthesis.cancel();
-            let speechText = textToSpeechFormat(text);
-            speechText = speechText.replace(/[*_#]/g, '');
+    if (currentUtterance) speechSynthesis.cancel();
+    let speechText = textToSpeechFormat(text);
+    speechText = speechText.replace(/[*_#]/g, '');
 
-            currentUtterance = new SpeechSynthesisUtterance(speechText);
-            currentUtterance.lang = 'ru-RU';
-            currentUtterance.rate = 0.85;
-            currentUtterance.pitch = 1.1;
-            currentUtterance.volume = 1;
+    currentUtterance = new SpeechSynthesisUtterance(speechText);
+    currentUtterance.lang = 'ru-RU';
+    currentUtterance.rate = 0.85;
+    currentUtterance.pitch = 1.1;
+    currentUtterance.volume = 1;
 
-            const voices = speechSynthesis.getVoices();
-            const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
-            if (russianVoice) {
-                currentUtterance.voice = russianVoice;
-            }
+    // Обновляем состояние кнопки
+    const btn = document.getElementById('speech-control-btn');
+    if (btn) {
+        btn.innerHTML = '⏹️ Остановить';
+        btn.classList.remove('btn-primary');
+        btn.classList.add('btn-danger');
+        isSpeaking = true;
+    }
 
-            speechSynthesis.speak(currentUtterance);
+    currentUtterance.onend = function() {
+        if (btn) {
+            btn.innerHTML = '🔊 Остановить';
+            btn.classList.remove('btn-danger');
+            btn.classList.add('btn-primary');
+            isSpeaking = false;
         }
+        currentUtterance = null;
+    };
+
+    const voices = speechSynthesis.getVoices();
+    const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
+    if (russianVoice) {
+        currentUtterance.voice = russianVoice;
+    }
+
+    speechSynthesis.speak(currentUtterance);
+}
 
         function stopSpeaking() {
-            if (currentUtterance) {
-                speechSynthesis.cancel();
-                currentUtterance = null;
-            }
+    if (currentUtterance) {
+        speechSynthesis.cancel();
+        currentUtterance = null;
+        const btn = document.getElementById('speech-control-btn');
+        if (btn) {
+            btn.innerHTML = '🔊 Остановить';
+            btn.classList.remove('btn-danger');
+            btn.classList.add('btn-primary');
         }
+        isSpeaking = false;
+    }
+}
+
+function toggleSpeech() {  // ← ДОБАВИТЬ ЭТУ ФУНКЦИЮ
+    const btn = document.getElementById('speech-control-btn');
+    if (isSpeaking) {
+        stopSpeaking();
+        isSpeaking = false;
+        btn.innerHTML = '🔊 Остановить';
+        btn.classList.remove('btn-danger');
+        btn.classList.add('btn-primary');
+    } else {
+        // Возобновить нельзя, только начать новую озвучку
+        btn.innerHTML = '⏹️ Остановить';
+        btn.classList.remove('btn-primary');
+        btn.classList.add('btn-danger');
+        isSpeaking = true;
+        setTimeout(() => {
+            if (!currentUtterance) {
+                btn.innerHTML = '🔊 Остановить';
+                isSpeaking = false;
+            }
+        }, 500);
+    }
+}
+
+
 
         function addMessage(sender, text, autoSpeak = false) {
             const messagesDiv = document.getElementById('chat-messages');
@@ -603,56 +655,77 @@ function isAnswerCorrect(question, userAnswer) {
         }
 
         function renderTopics() {
-            const container = document.getElementById('topics-list');
-            container.innerHTML = '';
-            const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
-            const topicsByClass = {};
+    const container = document.getElementById('topics-list');
+    container.innerHTML = '';
+    const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+    const topicsByClass = {};
 
-            topics.forEach(topic => {
-                const classNum = topic.class_num;
-                if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
-                topicsByClass[classNum].push(topic);
-            });
+    topics.forEach(topic => {
+        const classNum = topic.class_num;
+        if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
+        topicsByClass[classNum].push(topic);
+    });
 
-            let globalUnlocked = true;
+    // Отслеживаем, какие классы полностью пройдены
+    let previousClassCompleted = true; // 1 класс всегда доступен
 
-            for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
-                const classDiv = document.createElement('div');
-                classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС</div>`;
-                container.appendChild(classDiv);
+    for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
+        const classTopics = topicsByClass[classNum];
+        const sortedTopics = classTopics.sort((a,b) => a.order_num - b.order_num);
 
-                const sortedTopics = topicsByClass[classNum].sort((a,b) => a.order_num - b.order_num);
+        // Проверяем, ВСЕ ли темы этого класса пройдены
+        const allTopicsIds = sortedTopics.map(t => t.id);
+        const allCompleted = allTopicsIds.every(id => completedTopics.includes(id));
 
-                const allTopicsInClass = sortedTopics.map(t => t.id);
-                const allCompleted = allTopicsInClass.every(id => completedTopics.includes(id));
+        // Класс разблокирован, если предыдущий класс полностью пройден
+        const isClassUnlocked = previousClassCompleted;
 
-                let classUnlocked = globalUnlocked;
+        // Добавляем заголовок класса
+        const classDiv = document.createElement('div');
+        classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС ${allCompleted ? '✅' : (isClassUnlocked ? '📖' : '🔒')}</div>`;
+        container.appendChild(classDiv);
 
-                sortedTopics.forEach(topic => {
-                    const isCompleted = completedTopics.includes(topic.id);
-                    let isUnlocked = classUnlocked || isCompleted;
+        sortedTopics.forEach(topic => {
+            const isCompleted = completedTopics.includes(topic.id);
+            let isUnlocked = false;
 
-                    if (topic.order_num === 1 && classUnlocked) {
+            // Для разблокировки темы:
+            if (isClassUnlocked) {
+                // Если класс разблокирован, то первая тема доступна всегда
+                if (topic.order_num === 1) {
+                    isUnlocked = true;
+                } else {
+                    // Следующая тема разблокируется, если предыдущая пройдена
+                    const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
+                    if (prevTopic && completedTopics.includes(prevTopic.id)) {
                         isUnlocked = true;
                     }
-
-                    let statusClass = 'locked';
-                    if (isCompleted) statusClass = 'completed';
-                    else if (isUnlocked) statusClass = 'unlocked';
-
-                    const div = document.createElement('div');
-                    div.className = `topic-item ${statusClass}`;
-                    if (isUnlocked) {
-                        div.onclick = () => selectTopic(topic);
-                    }
-                    div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
-                                    <div class="topic-title">${topic.title}</div>`;
-                    container.appendChild(div);
-                });
-
-                globalUnlocked = allCompleted;
+                }
             }
-        }
+
+            // Если тема уже пройдена — она доступна для повторения
+            if (isCompleted) {
+                isUnlocked = true;
+            }
+
+            let statusClass = 'locked';
+            if (isCompleted) statusClass = 'completed';
+            else if (isUnlocked) statusClass = 'unlocked';
+
+            const div = document.createElement('div');
+            div.className = `topic-item ${statusClass}`;
+            if (isUnlocked) {
+                div.onclick = () => selectTopic(topic);
+            }
+            div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
+                            <div class="topic-title">${topic.title}</div>`;
+            container.appendChild(div);
+        });
+
+        // Следующий класс разблокируется, только если ВСЕ темы текущего класса пройдены
+        previousClassCompleted = allCompleted;
+    }
+}
 
         function updateStats() {
             const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
