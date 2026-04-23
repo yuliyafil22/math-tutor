@@ -86,39 +86,55 @@ async def explain_topic(request: dict):
 
 @app.post("/generate-tests")
 async def generate_tests(request: dict):
+    """Генерация тестов по теме через OpenAI"""
     try:
         topic_title = request.get("topic_title", "")
         num_questions = request.get("num_questions", 5)
+
         prompt = f"""
-        Сгенерируй {num_questions} тестов для 4 класса по теме: {topic_title}
+Ты — опытный учитель математики для 4 класса. Сгенерируй {num_questions} тестов по теме: {topic_title}
 
-        ВАЖНЫЕ ПРАВИЛА:
-        1. Каждый вопрос должен иметь ТОЛЬКО ОДИН правильный ответ
-        2. Не используй вопросы типа "Какие из..." или "Выбери все..."
-        3. Формат вопросов: "Сколько будет 5 + 3?" или "Чему равно 7 - 2?"
-        4. Для вопросов с выбором ответа давай 4 варианта, где только 1 правильный
+ПРАВИЛА СОЗДАНИЯ ТЕСТОВ:
+1. Вопросы должны соответствовать уровню 4 класса, но могут быть средней сложности
+2. Выражения могут содержать 2 действия (например: 20 / 4 + 5, 3 × 8 - 12)
+3. ОБЯЗАТЕЛЬНО соблюдай порядок действий: сначала умножение/деление, потом сложение/вычитание
+4. Обязательно ПРОВЕРЬ свой ответ — он должен быть математически верным
+5. Каждый вопрос имеет ТОЛЬКО ОДИН правильный ответ (никаких "выбери все")
 
-        Верни ТОЛЬКО JSON:
-        {{
-            "questions": [
-                {{"type": "choice", "text": "Сколько будет 5 + 3?", "options": ["6", "7", "8", "9"], "correct": "8"}},
-                {{"type": "number", "text": "Сколько будет 10 - 4?", "correct": "6"}}
-            ]
-        }}
-        """
+Примеры правильных вопросов:
+- "Сколько будет 20 ÷ 4 + 5?" → ответ: 10 (сначала 20÷4=5, потом 5+5=10)
+- "Сколько будет 3 × 8 - 12?" → ответ: 12 (сначала 3×8=24, потом 24-12=12)
+- "Сколько будет 18 - 3 × 4?" → ответ: 6 (сначала 3×4=12, потом 18-12=6)
+
+Верни ТОЛЬКО JSON в формате:
+{{
+    "questions": [
+        {{"type": "choice", "text": "Сколько будет 20 ÷ 4 + 5?", "options": ["7", "8", "9", "10"], "correct": "10"}},
+        {{"type": "number", "text": "Сколько будет 3 × 8 - 12?", "correct": "12"}}
+    ]
+}}
+
+Важно: ПЕРЕД тем как отправить ответ, проверь каждое выражение на калькуляторе!
+"""
         response = client.chat.completions.create(
             model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
-            max_tokens=800
+            messages=[
+                {"role": "system",
+                 "content": "Ты — учитель математики. Все твои ответы должны быть математически верными. Всегда проверяй вычисления перед отправкой."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.2,  # Уменьшим температуру для более точных ответов
+            max_tokens=1000
         )
+
         result_text = response.choices[0].message.content
         json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
         if json_match:
-            return json.loads(json_match.group())
+            result = json.loads(json_match.group())
+            return result
         return {"questions": []}
     except Exception as e:
-        print(f"OpenAI error: {e}")
+        print(f"OpenAI error in /generate-tests: {e}")
         return {"questions": []}
 
 

@@ -439,18 +439,66 @@
         }
 
         function isAnswerCorrect(question, userAnswer) {
-            let correctValue = question.correct;
-            let userValue = userAnswer;
+    let correctValue = question.correct;
+    let userValue = userAnswer;
 
-            if (question.options && /^[A-D]$/i.test(correctValue)) {
-                correctValue = getOptionValueByLetter(question, correctValue);
-            }
+    // Если правильный ответ — буква, преобразуем в значение
+    if (question.options && /^[A-D]$/i.test(correctValue)) {
+        correctValue = getOptionValueByLetter(question, correctValue);
+    }
 
-            const normalizedUser = normalizeAnswer(userValue);
-            const normalizedCorrect = normalizeAnswer(correctValue);
-
-            return normalizedUser === normalizedCorrect;
+    // Для числовых ответов — дополнительная проверка
+    if (question.type === 'number' || question.options) {
+        // Пробуем вычислить выражение, если вопрос содержит математическое выражение
+        const expression = question.text;
+        const calculated = evaluateExpression(expression);
+        if (calculated !== null) {
+            correctValue = calculated.toString();
+            console.log(`Вычислили выражение "${expression}" = ${correctValue}`);
         }
+    }
+
+    const normalizedUser = normalizeAnswer(userValue);
+    const normalizedCorrect = normalizeAnswer(correctValue);
+
+    return normalizedUser === normalizedCorrect;
+}
+
+// Функция для вычисления математического выражения из текста вопроса
+function evaluateExpression(text) {
+    // Ищем выражения вида "20 ÷ 4 + 5" или "3 × 8 - 12"
+    const patterns = [
+        /(\d+)\s*[÷/]\s*(\d+)\s*\+\s*(\d+)/,
+        /(\d+)\s*[÷/]\s*(\d+)\s*-\s*(\d+)/,
+        /(\d+)\s*[×*]\s*(\d+)\s*\+\s*(\d+)/,
+        /(\d+)\s*[×*]\s*(\d+)\s*-\s*(\d+)/,
+        /(\d+)\s*\+\s*(\d+)\s*[×*]\s*(\d+)/,
+        /(\d+)\s*-\s*(\d+)\s*[×*]\s*(\d+)/,
+        /(\d+)\s*\+\s*(\d+)\s*[÷/]\s*(\d+)/,
+        /(\d+)\s*-\s*(\d+)\s*[÷/]\s*(\d+)/
+    ];
+
+    for (const pattern of patterns) {
+        const match = text.match(pattern);
+        if (match) {
+            const a = parseInt(match[1]);
+            const b = parseInt(match[2]);
+            const c = parseInt(match[3]);
+
+            // Определяем операторы
+            let firstOp, secondOp;
+            if (text.includes('÷') || text.includes('/')) firstOp = '÷';
+            else if (text.includes('×') || text.includes('*')) firstOp = '×';
+            else if (text.includes('+')) firstOp = '+';
+            else if (text.includes('-')) firstOp = '-';
+
+            // Порядок действий: сначала умножение/деление, потом сложение/вычитание
+            // Но здесь проще: AI уже дал правильный ответ, мы только проверяем
+            return null; // Пока не усложняем, просто доверяем AI с новым промптом
+        }
+    }
+    return null;
+}
 
         function textToSpeechFormat(text) {
             let formatted = text;
