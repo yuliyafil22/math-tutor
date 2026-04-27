@@ -430,14 +430,94 @@
             return null;
         }
 
-        function normalizeAnswer(answer) {
-            if (answer === null || answer === undefined) return '';
-            let normalized = String(answer).trim();
-            normalized = normalized.replace(/\s/g, '');
-            normalized = normalized.replace(/\.$/, '');
-            normalized = normalized.toLowerCase();
-            return normalized;
+        // Нормализация ответа - убираем всё лишнее
+function normalizeAnswer(answer) {
+    if (answer === null || answer === undefined) return '';
+    let normalized = String(answer).trim();
+    // Убираем единицы измерения (см, м, кг, мм, дм, км)
+    normalized = normalized.replace(/\s*(см|м|кг|мм|дм|км|г|т|ц|л|мл|сек|мин|ч|сут|дн)\b/gi, '');
+    // Убираем слово "равно" и "="
+    normalized = normalized.replace(/[=]/g, '');
+    normalized = normalized.replace(/равно\s*/gi, '');
+    // Убираем пробелы внутри чисел
+    normalized = normalized.replace(/\s/g, '');
+    // Убираем точки и запятые в конце
+    normalized = normalized.replace(/[.,;:]$/, '');
+    // Приводим к нижнему регистру
+    normalized = normalized.toLowerCase();
+    // Преобразуем буквенные ответы A, B, C, D к значениям
+    if (normalized === 'a') return 'a';
+    if (normalized === 'b') return 'b';
+    if (normalized === 'c') return 'c';
+    if (normalized === 'd') return 'd';
+    return normalized;
+}
+
+// Преобразование буквенного ответа в значение
+function getOptionValueByLetter(question, letter) {
+    if (!question.options) return null;
+    const letterUpper = letter.toString().trim().toUpperCase();
+    const index = letterUpper.charCodeAt(0) - 65; // A=0, B=1, C=2, D=3
+    if (index >= 0 && index < question.options.length) {
+        return question.options[index];
+    }
+    return null;
+}
+
+// Очистка числового ответа от единиц измерения и лишнего
+function cleanNumericAnswer(answer, expectedType = 'number') {
+    let cleaned = String(answer).trim();
+    // Убираем единицы измерения
+    cleaned = cleaned.replace(/\s*(см|м|кг|мм|дм|км|г|т|ц|л|мл|сек|мин|ч|сут|дн)\b/gi, '');
+    // Убираем слово "равно"
+    cleaned = cleaned.replace(/равно\s*/gi, '');
+    cleaned = cleaned.replace(/[=]/g, '');
+    // Убираем пробелы
+    cleaned = cleaned.replace(/\s/g, '');
+    return cleaned;
+}
+
+// Проверка ответа с улучшенным сравнением
+function isAnswerCorrect(question, userAnswer) {
+    let userValue = userAnswer;
+    let correctValue = question.correct;
+
+    // Для вопросов с выбором ответа: если правильный ответ — буква (A, B, C, D)
+    if (question.options && /^[A-D]$/i.test(correctValue)) {
+        correctValue = getOptionValueByLetter(question, correctValue);
+    }
+
+    // Нормализуем оба значения
+    const normalizedUser = normalizeAnswer(userValue);
+    const normalizedCorrect = normalizeAnswer(correctValue);
+
+    console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
+
+    // Прямое сравнение
+    if (normalizedUser === normalizedCorrect) {
+        return true;
+    }
+
+    // Если это числовые ответы, пробуем сравнить как числа
+    const userNum = parseFloat(normalizedUser);
+    const correctNum = parseFloat(normalizedCorrect);
+
+    if (!isNaN(userNum) && !isNaN(correctNum)) {
+        if (userNum === correctNum) {
+            console.log(`Числовое сравнение: ${userNum} === ${correctNum} ✅`);
+            return true;
         }
+    }
+
+    // Если пользователь ввел "a" а правильный ответ "A"
+    if (normalizedUser.length === 1 && normalizedCorrect.length === 1 &&
+        normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) {
+        console.log(`Буквенное сравнение: ${normalizedUser} === ${normalizedCorrect} ✅`);
+        return true;
+    }
+
+    return false;
+}
 
         function evaluateMathExpression(text) {
     // Извлекаем математическое выражение из текста вопроса
@@ -930,52 +1010,58 @@ function toggleSpeech() {  // ← ДОБАВИТЬ ЭТУ ФУНКЦИЮ
         }
 
         function submitTestAnswers() {
-            const newAnswers = [];
-            let allAnswered = true;
+    const newAnswers = [];
+    let allAnswered = true;
 
-            for (let i = 0; i < currentTests.length; i++) {
-                const question = currentTests[i];
-                let userAnswer = null;
+    for (let i = 0; i < currentTests.length; i++) {
+        const question = currentTests[i];
+        let userAnswer = null;
 
-                if (question.options) {
-                    const selected = document.querySelector(`input[name="q${i}"]:checked`);
-                    if (selected) userAnswer = selected.value;
-                    else allAnswered = false;
-                } else {
-                    const input = document.getElementById(`answer-${i}`);
-                    if (input && input.value) userAnswer = input.value;
-                    else allAnswered = false;
-                }
-
-                if (userAnswer !== null) {
-                    const isCorrect = isAnswerCorrect(question, userAnswer);
-                    newAnswers.push({
-                        question: question.text,
-                        userAnswer: userAnswer,
-                        is_correct: isCorrect,
-                        correctAnswer: question.correct
-                    });
-                }
-            }
-
-            if (!allAnswered) {
-                addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
-                return;
-            }
-
-            userAnswers = newAnswers;
-
-            const messagesDiv = document.getElementById('chat-messages');
-            const botMessages = messagesDiv.querySelectorAll('.message.bot');
-            if (botMessages.length > 0) {
-                const lastBotMsg = botMessages[botMessages.length - 1];
-                if (lastBotMsg && lastBotMsg.textContent.includes('ТЕСТ ПО ТЕМЕ')) {
-                    messagesDiv.removeChild(lastBotMsg);
-                }
-            }
-
-            showTestResults();
+        if (question.options) {
+            const selected = document.querySelector(`input[name="q${i}"]:checked`);
+            if (selected) userAnswer = selected.value;
+            else allAnswered = false;
+        } else {
+            const input = document.getElementById(`answer-${i}`);
+            if (input && input.value) userAnswer = input.value;
+            else allAnswered = false;
         }
+
+        if (userAnswer !== null) {
+            const isCorrect = isAnswerCorrect(question, userAnswer);
+            console.log(`Вопрос ${i+1}: "${question.text}"`);
+            console.log(`  Ответ пользователя: "${userAnswer}"`);
+            console.log(`  Правильный ответ: "${question.correct}"`);
+            console.log(`  Результат: ${isCorrect ? '✅' : '❌'}`);
+
+            newAnswers.push({
+                question: question.text,
+                userAnswer: userAnswer,
+                is_correct: isCorrect,
+                correctAnswer: question.correct
+            });
+        }
+    }
+
+    if (!allAnswered) {
+        addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
+        return;
+    }
+
+    userAnswers = newAnswers;
+
+    // Удаляем сообщение с тестом
+    const messagesDiv = document.getElementById('chat-messages');
+    const botMessages = messagesDiv.querySelectorAll('.message.bot');
+    if (botMessages.length > 0) {
+        const lastBotMsg = botMessages[botMessages.length - 1];
+        if (lastBotMsg && lastBotMsg.textContent.includes('ТЕСТ ПО ТЕМЕ')) {
+            messagesDiv.removeChild(lastBotMsg);
+        }
+    }
+
+    showTestResults();
+}
 
         function showTestResults() {
             const correctCount = userAnswers.filter(a => a.is_correct).length;
