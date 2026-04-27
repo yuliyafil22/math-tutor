@@ -343,6 +343,18 @@
             width: 150px;
         }
 
+        /* Убираем стрелочки у числовых полей */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        input[type=number] {
+            -moz-appearance: textfield;
+            appearance: textfield;
+        }
+
         .submit-test-btn {
             margin-top: 15px;
             width: 100%;
@@ -431,137 +443,69 @@
         }
 
         // Нормализация ответа - убираем всё лишнее
-function normalizeAnswer(answer) {
-    if (answer === null || answer === undefined) return '';
-    let normalized = String(answer).trim();
-    // Убираем единицы измерения (см, м, кг, мм, дм, км)
-    normalized = normalized.replace(/\s*(см|м|кг|мм|дм|км|г|т|ц|л|мл|сек|мин|ч|сут|дн)\b/gi, '');
-    // Убираем слово "равно" и "="
-    normalized = normalized.replace(/[=]/g, '');
-    normalized = normalized.replace(/равно\s*/gi, '');
-    // Убираем пробелы внутри чисел
-    normalized = normalized.replace(/\s/g, '');
-    // Убираем точки и запятые в конце
-    normalized = normalized.replace(/[.,;:]$/, '');
-    // Приводим к нижнему регистру
-    normalized = normalized.toLowerCase();
-    // Преобразуем буквенные ответы A, B, C, D к значениям
-    if (normalized === 'a') return 'a';
-    if (normalized === 'b') return 'b';
-    if (normalized === 'c') return 'c';
-    if (normalized === 'd') return 'd';
-    return normalized;
-}
-
-// Преобразование буквенного ответа в значение
-function getOptionValueByLetter(question, letter) {
-    if (!question.options) return null;
-    const letterUpper = letter.toString().trim().toUpperCase();
-    const index = letterUpper.charCodeAt(0) - 65; // A=0, B=1, C=2, D=3
-    if (index >= 0 && index < question.options.length) {
-        return question.options[index];
-    }
-    return null;
-}
-
-// Очистка числового ответа от единиц измерения и лишнего
-function cleanNumericAnswer(answer, expectedType = 'number') {
-    let cleaned = String(answer).trim();
-    // Убираем единицы измерения
-    cleaned = cleaned.replace(/\s*(см|м|кг|мм|дм|км|г|т|ц|л|мл|сек|мин|ч|сут|дн)\b/gi, '');
-    // Убираем слово "равно"
-    cleaned = cleaned.replace(/равно\s*/gi, '');
-    cleaned = cleaned.replace(/[=]/g, '');
-    // Убираем пробелы
-    cleaned = cleaned.replace(/\s/g, '');
-    return cleaned;
-}
-
-// Проверка ответа с улучшенным сравнением
-function isAnswerCorrect(question, userAnswer) {
-    let userValue = userAnswer;
-    let correctValue = question.correct;
-
-    // Для вопросов с выбором ответа: если правильный ответ — буква (A, B, C, D)
-    if (question.options && /^[A-D]$/i.test(correctValue)) {
-        correctValue = getOptionValueByLetter(question, correctValue);
-    }
-
-    // Нормализуем оба значения
-    const normalizedUser = normalizeAnswer(userValue);
-    const normalizedCorrect = normalizeAnswer(correctValue);
-
-    console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
-
-    // Прямое сравнение
-    if (normalizedUser === normalizedCorrect) {
-        return true;
-    }
-
-    // Если это числовые ответы, пробуем сравнить как числа
-    const userNum = parseFloat(normalizedUser);
-    const correctNum = parseFloat(normalizedCorrect);
-
-    if (!isNaN(userNum) && !isNaN(correctNum)) {
-        if (userNum === correctNum) {
-            console.log(`Числовое сравнение: ${userNum} === ${correctNum} ✅`);
-            return true;
+        function normalizeAnswer(answer) {
+            if (answer === null || answer === undefined) return '';
+            let normalized = String(answer).trim();
+            // Убираем единицы измерения (см, м, кг, мм, дм, км)
+            normalized = normalized.replace(/\s*(см|м|кг|мм|дм|км|г|т|ц|л|мл|сек|мин|ч|сут|дн)\b/gi, '');
+            // Убираем слово "равно" и "="
+            normalized = normalized.replace(/[=]/g, '');
+            normalized = normalized.replace(/равно\s*/gi, '');
+            // Убираем пробелы внутри чисел
+            normalized = normalized.replace(/\s/g, '');
+            // Убираем точки и запятые в конце
+            normalized = normalized.replace(/[.,;:]$/, '');
+            // Приводим к нижнему регистру
+            normalized = normalized.toLowerCase();
+            // Преобразуем буквенные ответы A, B, C, D к значениям
+            if (normalized === 'a') return 'a';
+            if (normalized === 'b') return 'b';
+            if (normalized === 'c') return 'c';
+            if (normalized === 'd') return 'd';
+            return normalized;
         }
-    }
 
-    // Если пользователь ввел "a" а правильный ответ "A"
-    if (normalizedUser.length === 1 && normalizedCorrect.length === 1 &&
-        normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) {
-        console.log(`Буквенное сравнение: ${normalizedUser} === ${normalizedCorrect} ✅`);
-        return true;
-    }
+        // Проверка ответа с улучшенным сравнением
+        function isAnswerCorrect(question, userAnswer) {
+            let userValue = userAnswer;
+            let correctValue = question.correct;
 
-    return false;
-}
+            // Для вопросов с выбором ответа: если правильный ответ — буква (A, B, C, D)
+            if (question.options && /^[A-D]$/i.test(correctValue)) {
+                correctValue = getOptionValueByLetter(question, correctValue);
+            }
 
-        function evaluateMathExpression(text) {
-    // Извлекаем математическое выражение из текста вопроса
-    // Например: "Сколько будет 24 ÷ 6 + 7?" → "24 ÷ 6 + 7"
-    let expr = text
-        .replace(/Сколько будет /, '')
-        .replace(/\?$/, '')
-        .replace(/÷/g, '/')
-        .replace(/×/g, '*')
-        .replace(/−/g, '-');
+            // Нормализуем оба значения
+            const normalizedUser = normalizeAnswer(userValue);
+            const normalizedCorrect = normalizeAnswer(correctValue);
 
-    // Пробуем вычислить
-    try {
-        // ВНИМАНИЕ: eval опасен, но для контролируемых выражений и локального использования допустим
-        // В продакшене лучше использовать math.js
-        const result = Function('"use strict";return (' + expr + ')')();
-        if (!isNaN(result) && isFinite(result)) {
-            return Math.round(result * 100) / 100; // Округляем до 2 знаков
+            console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
+
+            // Прямое сравнение
+            if (normalizedUser === normalizedCorrect) {
+                return true;
+            }
+
+            // Если это числовые ответы, пробуем сравнить как числа
+            const userNum = parseFloat(normalizedUser);
+            const correctNum = parseFloat(normalizedCorrect);
+
+            if (!isNaN(userNum) && !isNaN(correctNum)) {
+                if (userNum === correctNum) {
+                    console.log(`Числовое сравнение: ${userNum} === ${correctNum} ✅`);
+                    return true;
+                }
+            }
+
+            // Если пользователь ввел "a" а правильный ответ "A"
+            if (normalizedUser.length === 1 && normalizedCorrect.length === 1 &&
+                normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) {
+                console.log(`Буквенное сравнение: ${normalizedUser} === ${normalizedCorrect} ✅`);
+                return true;
+            }
+
+            return false;
         }
-    } catch(e) {}
-    return null;
-}
-
-function isAnswerCorrect(question, userAnswer) {
-    // Сначала пробуем вычислить выражение из вопроса
-    const computedAnswer = evaluateMathExpression(question.text);
-    if (computedAnswer !== null) {
-        const normalizedComputed = normalizeAnswer(computedAnswer.toString());
-        const normalizedUser = normalizeAnswer(userAnswer);
-        console.log(`Вычислено: ${computedAnswer}, пользователь: ${userAnswer}`);
-        return normalizedComputed === normalizedUser;
-    }
-
-    // Если не получилось вычислить, используем правильный ответ от AI
-    let correctValue = question.correct;
-    if (question.options && /^[A-D]$/i.test(correctValue)) {
-        correctValue = getOptionValueByLetter(question, correctValue);
-    }
-
-    const normalizedUser = normalizeAnswer(userAnswer);
-    const normalizedCorrect = normalizeAnswer(correctValue);
-
-    return normalizedUser === normalizedCorrect;
-}
 
         function textToSpeechFormat(text) {
             let formatted = text;
@@ -578,82 +522,79 @@ function isAnswerCorrect(question, userAnswer) {
         }
 
         function speakText(text) {
-    if (currentUtterance) speechSynthesis.cancel();
-    let speechText = textToSpeechFormat(text);
-    speechText = speechText.replace(/[*_#]/g, '');
+            if (currentUtterance) speechSynthesis.cancel();
+            let speechText = textToSpeechFormat(text);
+            speechText = speechText.replace(/[*_#]/g, '');
 
-    currentUtterance = new SpeechSynthesisUtterance(speechText);
-    currentUtterance.lang = 'ru-RU';
-    currentUtterance.rate = 0.85;
-    currentUtterance.pitch = 1.1;
-    currentUtterance.volume = 1;
+            currentUtterance = new SpeechSynthesisUtterance(speechText);
+            currentUtterance.lang = 'ru-RU';
+            currentUtterance.rate = 0.85;
+            currentUtterance.pitch = 1.1;
+            currentUtterance.volume = 1;
 
-    // Обновляем состояние кнопки
-    const btn = document.getElementById('speech-control-btn');
-    if (btn) {
-        btn.innerHTML = '⏹️ Остановить';
-        btn.classList.remove('btn-primary');
-        btn.classList.add('btn-danger');
-        isSpeaking = true;
-    }
+            // Обновляем состояние кнопки
+            const btn = document.getElementById('speech-control-btn');
+            if (btn) {
+                btn.innerHTML = '⏹️ Остановить';
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-danger');
+                isSpeaking = true;
+            }
 
-    currentUtterance.onend = function() {
-        if (btn) {
-            btn.innerHTML = '🔊 Остановить';
-            btn.classList.remove('btn-danger');
-            btn.classList.add('btn-primary');
-            isSpeaking = false;
+            currentUtterance.onend = function() {
+                if (btn) {
+                    btn.innerHTML = '🔊 Остановить';
+                    btn.classList.remove('btn-danger');
+                    btn.classList.add('btn-primary');
+                    isSpeaking = false;
+                }
+                currentUtterance = null;
+            };
+
+            const voices = speechSynthesis.getVoices();
+            const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
+            if (russianVoice) {
+                currentUtterance.voice = russianVoice;
+            }
+
+            speechSynthesis.speak(currentUtterance);
         }
-        currentUtterance = null;
-    };
-
-    const voices = speechSynthesis.getVoices();
-    const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
-    if (russianVoice) {
-        currentUtterance.voice = russianVoice;
-    }
-
-    speechSynthesis.speak(currentUtterance);
-}
 
         function stopSpeaking() {
-    if (currentUtterance) {
-        speechSynthesis.cancel();
-        currentUtterance = null;
-        const btn = document.getElementById('speech-control-btn');
-        if (btn) {
-            btn.innerHTML = '🔊 Остановить';
-            btn.classList.remove('btn-danger');
-            btn.classList.add('btn-primary');
-        }
-        isSpeaking = false;
-    }
-}
-
-function toggleSpeech() {  // ← ДОБАВИТЬ ЭТУ ФУНКЦИЮ
-    const btn = document.getElementById('speech-control-btn');
-    if (isSpeaking) {
-        stopSpeaking();
-        isSpeaking = false;
-        btn.innerHTML = '🔊 Остановить';
-        btn.classList.remove('btn-danger');
-        btn.classList.add('btn-primary');
-    } else {
-        // Возобновить нельзя, только начать новую озвучку
-        btn.innerHTML = '⏹️ Остановить';
-        btn.classList.remove('btn-primary');
-        btn.classList.add('btn-danger');
-        isSpeaking = true;
-        setTimeout(() => {
-            if (!currentUtterance) {
-                btn.innerHTML = '🔊 Остановить';
+            if (currentUtterance) {
+                speechSynthesis.cancel();
+                currentUtterance = null;
+                const btn = document.getElementById('speech-control-btn');
+                if (btn) {
+                    btn.innerHTML = '🔊 Остановить';
+                    btn.classList.remove('btn-danger');
+                    btn.classList.add('btn-primary');
+                }
                 isSpeaking = false;
             }
-        }, 500);
-    }
-}
+        }
 
-
+        function toggleSpeech() {
+            const btn = document.getElementById('speech-control-btn');
+            if (isSpeaking) {
+                stopSpeaking();
+                isSpeaking = false;
+                btn.innerHTML = '🔊 Остановить';
+                btn.classList.remove('btn-danger');
+                btn.classList.add('btn-primary');
+            } else {
+                btn.innerHTML = '⏹️ Остановить';
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-danger');
+                isSpeaking = true;
+                setTimeout(() => {
+                    if (!currentUtterance) {
+                        btn.innerHTML = '🔊 Остановить';
+                        isSpeaking = false;
+                    }
+                }, 500);
+            }
+        }
 
         function addMessage(sender, text, autoSpeak = false) {
             const messagesDiv = document.getElementById('chat-messages');
@@ -727,85 +668,87 @@ function toggleSpeech() {  // ← ДОБАВИТЬ ЭТУ ФУНКЦИЮ
             try {
                 const response = await fetch(`${API_URL}/topics?user_id=test`);
                 topics = await response.json();
+                console.log('Загружено тем:', topics.length);
                 renderTopics();
                 updateStats();
             } catch (error) {
+                console.error('Ошибка загрузки тем:', error);
                 document.getElementById('topics-list').innerHTML = '<p style="color:white;">Ошибка загрузки тем</p>';
             }
         }
 
         function renderTopics() {
-    const container = document.getElementById('topics-list');
-    container.innerHTML = '';
-    const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
-    const topicsByClass = {};
+            const container = document.getElementById('topics-list');
+            container.innerHTML = '';
+            const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+            const topicsByClass = {};
 
-    topics.forEach(topic => {
-        const classNum = topic.class_num;
-        if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
-        topicsByClass[classNum].push(topic);
-    });
+            topics.forEach(topic => {
+                const classNum = topic.class_num;
+                if (!topicsByClass[classNum]) topicsByClass[classNum] = [];
+                topicsByClass[classNum].push(topic);
+            });
 
-    // Отслеживаем, какие классы полностью пройдены
-    let previousClassCompleted = true; // 1 класс всегда доступен
+            // Отслеживаем, какие классы полностью пройдены
+            let previousClassCompleted = true; // 1 класс всегда доступен
 
-    for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
-        const classTopics = topicsByClass[classNum];
-        const sortedTopics = classTopics.sort((a,b) => a.order_num - b.order_num);
+            for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
+                const classTopics = topicsByClass[classNum];
+                const sortedTopics = classTopics.sort((a,b) => a.order_num - b.order_num);
 
-        // Проверяем, ВСЕ ли темы этого класса пройдены
-        const allTopicsIds = sortedTopics.map(t => t.id);
-        const allCompleted = allTopicsIds.every(id => completedTopics.includes(id));
+                // Проверяем, ВСЕ ли темы этого класса пройдены
+                const allTopicsIds = sortedTopics.map(t => t.id);
+                const allCompleted = allTopicsIds.every(id => completedTopics.includes(id));
 
-        // Класс разблокирован, если предыдущий класс полностью пройден
-        const isClassUnlocked = previousClassCompleted;
+                // Класс разблокирован, если предыдущий класс полностью пройден
+                const isClassUnlocked = previousClassCompleted;
 
-        // Добавляем заголовок класса
-        const classDiv = document.createElement('div');
-        classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС ${allCompleted ? '✅' : (isClassUnlocked ? '📖' : '🔒')}</div>`;
-        container.appendChild(classDiv);
+                // Добавляем заголовок класса
+                const classDiv = document.createElement('div');
+                classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС ${allCompleted ? '✅' : (isClassUnlocked ? '📖' : '🔒')}</div>`;
+                container.appendChild(classDiv);
 
-        sortedTopics.forEach(topic => {
-            const isCompleted = completedTopics.includes(topic.id);
-            let isUnlocked = false;
+                sortedTopics.forEach(topic => {
+                    const isCompleted = completedTopics.includes(topic.id);
+                    let isUnlocked = false;
 
-            // Для разблокировки темы:
-            if (isClassUnlocked) {
-                // Если класс разблокирован, то первая тема доступна всегда
-                if (topic.order_num === 1) {
-                    isUnlocked = true;
-                } else {
-                    // Следующая тема разблокируется, если предыдущая пройдена
-                    const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
-                    if (prevTopic && completedTopics.includes(prevTopic.id)) {
+                    // Для разблокировки темы:
+                    if (isClassUnlocked) {
+                        // Если класс разблокирован, то первая тема доступна всегда
+                        if (topic.order_num === 1) {
+                            isUnlocked = true;
+                        } else {
+                            // Следующая тема разблокируется, если предыдущая пройдена
+                            const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
+                            if (prevTopic && completedTopics.includes(prevTopic.id)) {
+                                isUnlocked = true;
+                            }
+                        }
+                    }
+
+                    // Если тема уже пройдена — она доступна для повторения
+                    if (isCompleted) {
                         isUnlocked = true;
                     }
-                }
+
+                    let statusClass = 'locked';
+                    if (isCompleted) statusClass = 'completed';
+                    else if (isUnlocked) statusClass = 'unlocked';
+
+                    const div = document.createElement('div');
+                    div.className = `topic-item ${statusClass}`;
+                    if (isUnlocked) {
+                        div.onclick = () => selectTopic(topic);
+                    }
+                    div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
+                                    <div class="topic-title">${topic.title}</div>`;
+                    container.appendChild(div);
+                });
+
+                // Следующий класс разблокируется, только если ВСЕ темы текущего класса пройдены
+                previousClassCompleted = allCompleted;
             }
-
-            // Если тема уже пройдена — она доступна для повторения
-            if (isCompleted) {
-                isUnlocked = true;
-            }
-
-            let statusClass = 'locked';
-            if (isCompleted) statusClass = 'completed';
-            else if (isUnlocked) statusClass = 'unlocked';
-
-            const div = document.createElement('div');
-            div.className = `topic-item ${statusClass}`;
-            if (isUnlocked) {
-                div.onclick = () => selectTopic(topic);
-            }
-            div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
-                            <div class="topic-title">${topic.title}</div>`;
-            container.appendChild(div);
-        });
-
-        // Следующий класс разблокируется, только если ВСЕ темы текущего класса пройдены
-        previousClassCompleted = allCompleted;
-    }
-}
+        }
 
         function updateStats() {
             const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
@@ -877,17 +820,119 @@ function toggleSpeech() {  // ← ДОБАВИТЬ ЭТУ ФУНКЦИЮ
             return cleaned;
         }
 
-        /* Убираем стрелочки у числовых полей */
-input[type=number]::-webkit-inner-spin-button,
-input[type=number]::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-}
+        async function startTest() {
+            if (isGeneratingTest) {
+                console.log('Тест уже генерируется, пропускаем');
+                return;
+            }
 
-input[type=number] {
-    -moz-appearance: textfield;
-    appearance: textfield;
-}
+            isGeneratingTest = true;
+            const startBtn = document.getElementById('start-test-btn');
+            if (startBtn) {
+                startBtn.disabled = true;
+                startBtn.textContent = '⏳ Генерация...';
+            }
+
+            addMessage('bot', '📝 Генерирую новый тест...');
+
+            try {
+                const response = await fetch(`${API_URL}/generate-tests`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        topic_id: currentTopic.id,
+                        topic_title: currentTopic.title,
+                        num_questions: 5,
+                        _t: Date.now()
+                    })
+                });
+                const data = await response.json();
+                currentTests = data.questions || [];
+
+                if (currentTests.length === 0 || !currentTests[0].text) {
+                    console.log('AI не вернул тесты, использую fallback');
+                    currentTests = generateFallbackTests(currentTopic.title);
+                }
+
+                currentTests = shuffleArray(currentTests);
+
+                currentTests = currentTests.map(q => ({
+                    ...q,
+                    text: cleanQuestionText(q.text),
+                    correct: String(q.correct).trim()
+                }));
+
+                console.log('Тесты загружены:', currentTests);
+
+                if (currentTests.length === 0) {
+                    addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
+                    return;
+                }
+
+                testMode = true;
+                userAnswers = [];
+                displayTest();
+            } catch (error) {
+                console.error('Ошибка генерации теста:', error);
+                addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
+            } finally {
+                isGeneratingTest = false;
+                if (startBtn) {
+                    startBtn.disabled = false;
+                    startBtn.textContent = '📝 Пройти тест';
+                }
+            }
+        }
+
+        function shuffleArray(array) {
+            const shuffled = [...array];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled;
+        }
+
+        function generateFallbackTests(topicTitle) {
+            const topic = topicTitle.toLowerCase();
+
+            const pools = {
+                perimeter: [
+                    {type: "number", text: "Чему равен периметр квадрата со стороной 5 см?", correct: "20"},
+                    {type: "number", text: "Найди периметр прямоугольника с длиной 8 см и шириной 3 см", correct: "22"},
+                    {type: "choice", text: "Периметр треугольника со сторонами 3 см, 4 см и 5 см равен:", options: ["10 см", "11 см", "12 см", "13 см"], correct: "12 см"},
+                    {type: "number", text: "Сторона квадрата равна 7 м. Чему равен его периметр?", correct: "28"},
+                    {type: "choice", text: "Прямоугольник имеет ширину 4 м и длину 9 м. Его периметр:", options: ["26 м", "28 м", "30 м", "32 м"], correct: "26 м"},
+                    {type: "number", text: "Найди периметр квадрата со стороной 12 см", correct: "48"},
+                    {type: "number", text: "Прямоугольник имеет длину 15 м и ширину 10 м. Периметр?", correct: "50"},
+                    {type: "choice", text: "Стороны прямоугольника 6 см и 4 см. Периметр:", options: ["20 см", "24 см", "28 см", "32 см"], correct: "20 см"},
+                    {type: "number", text: "Квадрат со стороной 9 см. Периметр?", correct: "36"},
+                    {type: "choice", text: "Треугольник 3 см, 5 см, 7 см. Периметр:", options: ["12 см", "13 см", "14 см", "15 см"], correct: "15 см"}
+                ],
+                area: [
+                    {type: "number", text: "Чему равна площадь квадрата со стороной 6 см?", correct: "36"},
+                    {type: "number", text: "Найди площадь прямоугольника с длиной 9 м и шириной 4 м", correct: "36"},
+                    {type: "choice", text: "Площадь прямоугольника 5 см × 8 см равна:", options: ["35 см²", "40 см²", "45 см²", "50 см²"], correct: "40 см²"},
+                    {type: "number", text: "Сторона квадрата равна 10 м. Площадь квадрата?", correct: "100"},
+                    {type: "choice", text: "Прямоугольник 12 см × 3 см имеет площадь:", options: ["24 см²", "36 см²", "48 см²", "60 см²"], correct: "36 см²"}
+                ],
+                default: [
+                    {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
+                    {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
+                    {type: "number", text: "100 - 45 = ?", correct: "55"},
+                    {type: "choice", text: "8 × 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
+                    {type: "number", text: "15 - 7 = ?", correct: "8"}
+                ]
+            };
+
+            let pool;
+            if (topic.includes('периметр')) pool = pools.perimeter;
+            else if (topic.includes('площадь')) pool = pools.area;
+            else pool = pools.default;
+
+            const shuffled = shuffleArray(pool);
+            return shuffled.slice(0, 5);
+        }
 
         function displayTest() {
             let testHtml = `
@@ -925,58 +970,57 @@ input[type=number] {
         }
 
         function submitTestAnswers() {
-    const newAnswers = [];
-    let allAnswered = true;
+            const newAnswers = [];
+            let allAnswered = true;
 
-    for (let i = 0; i < currentTests.length; i++) {
-        const question = currentTests[i];
-        let userAnswer = null;
+            for (let i = 0; i < currentTests.length; i++) {
+                const question = currentTests[i];
+                let userAnswer = null;
 
-        if (question.options) {
-            const selected = document.querySelector(`input[name="q${i}"]:checked`);
-            if (selected) userAnswer = selected.value;
-            else allAnswered = false;
-        } else {
-            const input = document.getElementById(`answer-${i}`);
-            if (input && input.value) userAnswer = input.value;
-            else allAnswered = false;
+                if (question.options) {
+                    const selected = document.querySelector(`input[name="q${i}"]:checked`);
+                    if (selected) userAnswer = selected.value;
+                    else allAnswered = false;
+                } else {
+                    const input = document.getElementById(`answer-${i}`);
+                    if (input && input.value) userAnswer = input.value;
+                    else allAnswered = false;
+                }
+
+                if (userAnswer !== null) {
+                    const isCorrect = isAnswerCorrect(question, userAnswer);
+                    console.log(`Вопрос ${i+1}: "${question.text}"`);
+                    console.log(`  Ответ пользователя: "${userAnswer}"`);
+                    console.log(`  Правильный ответ: "${question.correct}"`);
+                    console.log(`  Результат: ${isCorrect ? '✅' : '❌'}`);
+
+                    newAnswers.push({
+                        question: question.text,
+                        userAnswer: userAnswer,
+                        is_correct: isCorrect,
+                        correctAnswer: question.correct
+                    });
+                }
+            }
+
+            if (!allAnswered) {
+                addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
+                return;
+            }
+
+            userAnswers = newAnswers;
+
+            const messagesDiv = document.getElementById('chat-messages');
+            const botMessages = messagesDiv.querySelectorAll('.message.bot');
+            if (botMessages.length > 0) {
+                const lastBotMsg = botMessages[botMessages.length - 1];
+                if (lastBotMsg && lastBotMsg.textContent.includes('ТЕСТ ПО ТЕМЕ')) {
+                    messagesDiv.removeChild(lastBotMsg);
+                }
+            }
+
+            showTestResults();
         }
-
-        if (userAnswer !== null) {
-            const isCorrect = isAnswerCorrect(question, userAnswer);
-            console.log(`Вопрос ${i+1}: "${question.text}"`);
-            console.log(`  Ответ пользователя: "${userAnswer}"`);
-            console.log(`  Правильный ответ: "${question.correct}"`);
-            console.log(`  Результат: ${isCorrect ? '✅' : '❌'}`);
-
-            newAnswers.push({
-                question: question.text,
-                userAnswer: userAnswer,
-                is_correct: isCorrect,
-                correctAnswer: question.correct
-            });
-        }
-    }
-
-    if (!allAnswered) {
-        addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
-        return;
-    }
-
-    userAnswers = newAnswers;
-
-    // Удаляем сообщение с тестом
-    const messagesDiv = document.getElementById('chat-messages');
-    const botMessages = messagesDiv.querySelectorAll('.message.bot');
-    if (botMessages.length > 0) {
-        const lastBotMsg = botMessages[botMessages.length - 1];
-        if (lastBotMsg && lastBotMsg.textContent.includes('ТЕСТ ПО ТЕМЕ')) {
-            messagesDiv.removeChild(lastBotMsg);
-        }
-    }
-
-    showTestResults();
-}
 
         function showTestResults() {
             const correctCount = userAnswers.filter(a => a.is_correct).length;
