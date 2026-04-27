@@ -877,101 +877,16 @@ function toggleSpeech() {  // ← ДОБАВИТЬ ЭТУ ФУНКЦИЮ
             return cleaned;
         }
 
-        async function startTest() {
-    if (isGeneratingTest) {
-        console.log('Тест уже генерируется, пропускаем');
-        return;
-    }
+        /* Убираем стрелочки у числовых полей */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
 
-    isGeneratingTest = true;
-    const startBtn = document.getElementById('start-test-btn');
-    if (startBtn) {
-        startBtn.disabled = true;
-        startBtn.textContent = '⏳ Генерация...';
-    }
-
-    addMessage('bot', '📝 Генерирую тест...');
-
-    try {
-        const response = await fetch(`${API_URL}/generate-tests`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ topic_id: currentTopic.id, topic_title: currentTopic.title, num_questions: 5 })
-        });
-        const data = await response.json();
-        currentTests = data.questions || [];
-
-        // ========== FALLBACK ТЕСТЫ по теме ==========
-        // Если AI не вернул тесты или они пустые, используем запасные
-        if (currentTests.length === 0 || !currentTests[0].text) {
-            console.log('AI не вернул тесты, использую fallback');
-
-            // Fallback тесты в зависимости от темы
-            const topicTitle = currentTopic.title.toLowerCase();
-
-            if (topicTitle.includes('периметр')) {
-                currentTests = [
-                    {type: "number", text: "Чему равен периметр квадрата со стороной 5 см?", correct: "20"},
-                    {type: "number", text: "Найди периметр прямоугольника с длиной 8 см и шириной 3 см", correct: "22"},
-                    {type: "choice", text: "Периметр треугольника со сторонами 3 см, 4 см и 5 см равен:", options: ["10 см", "11 см", "12 см", "13 см"], correct: "12 см"},
-                    {type: "number", text: "Сторона квадрата равна 7 м. Чему равен его периметр?", correct: "28"},
-                    {type: "choice", text: "Прямоугольник имеет ширину 4 м и длину 9 м. Его периметр:", options: ["26 м", "28 м", "30 м", "32 м"], correct: "26 м"}
-                ];
-            } else if (topicTitle.includes('площадь')) {
-                currentTests = [
-                    {type: "number", text: "Чему равна площадь квадрата со стороной 6 см?", correct: "36"},
-                    {type: "number", text: "Найди площадь прямоугольника с длиной 9 м и шириной 4 м", correct: "36"},
-                    {type: "choice", text: "Площадь прямоугольника 5 см × 8 см равна:", options: ["35 см²", "40 см²", "45 см²", "50 см²"], correct: "40 см²"},
-                    {type: "number", text: "Сторона квадрата равна 10 м. Площадь квадрата?", correct: "100"},
-                    {type: "choice", text: "Прямоугольник 12 см × 3 см имеет площадь:", options: ["24 см²", "36 см²", "48 см²", "60 см²"], correct: "36 см²"}
-                ];
-            } else if (topicTitle.includes('умножение') || topicTitle.includes('таблица умножения')) {
-                currentTests = [
-                    {type: "choice", text: "7 × 8 = ?", options: ["48", "54", "56", "58"], correct: "56"},
-                    {type: "choice", text: "9 × 6 = ?", options: ["54", "56", "52", "58"], correct: "54"},
-                    {type: "number", text: "4 × 9 = ?", correct: "36"},
-                    {type: "number", text: "8 × 7 = ?", correct: "56"},
-                    {type: "choice", text: "6 × 9 = ?", options: ["54", "56", "58", "60"], correct: "54"}
-                ];
-            } else {
-                // Универсальные тесты
-                currentTests = [
-                    {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
-                    {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
-                    {type: "number", text: "100 - 45 = ?", correct: "55"},
-                    {type: "choice", text: "8 × 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
-                    {type: "number", text: "15 - 7 = ?", correct: "8"}
-                ];
-            }
-        }
-
-        // Очищаем вопросы
-        currentTests = currentTests.map(q => ({
-            ...q,
-            text: cleanQuestionText(q.text),
-            correct: String(q.correct).trim()
-        }));
-
-        console.log('Тесты загружены:', currentTests);
-
-        if (currentTests.length === 0) {
-            addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
-            return;
-        }
-
-        testMode = true;
-        userAnswers = [];
-        displayTest();
-    } catch (error) {
-        console.error('Ошибка генерации теста:', error);
-        addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
-    } finally {
-        isGeneratingTest = false;
-        if (startBtn) {
-            startBtn.disabled = false;
-            startBtn.textContent = '📝 Пройти тест';
-        }
-    }
+input[type=number] {
+    -moz-appearance: textfield;
+    appearance: textfield;
 }
 
         function displayTest() {
