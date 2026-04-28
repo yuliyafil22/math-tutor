@@ -379,28 +379,6 @@
             opacity: 0.7;
             pointer-events: none;
         }
-
-        .test-panel {
-    background: rgba(255,255,255,0.08);
-    backdrop-filter: blur(10px);
-    border-radius: 20px;
-    padding: 20px;
-    border: 1px solid rgba(255,255,255,0.1);
-}
-
-.test-panel-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-.test-panel-title {
-    color: #00ff9d;
-    font-weight: bold;
-    font-size: 1.05rem;
-}
     </style>
 </head>
 <body>
@@ -412,13 +390,16 @@
 
         <div class="main-area">
             <div class="sticky-panel" id="sticky-panel" style="display: none;">
-                <div class="test-panel" id="test-panel" style="display:none;">
-    <div class="test-panel-header">
-        <div class="test-panel-title">📝 Тест</div>
-        <button class="btn btn-secondary" onclick="closeTestPanel()">✖ Закрыть</button>
-    </div>
-    <div id="test-area"></div>
-</div>
+                <div class="topic-header">
+                    <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
+                    <div class="action-buttons">
+                        <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
+                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
+                        <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
+                        <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">🔊 Остановить</button>
+                    </div>
+                </div>
+            </div>
 
             <div class="chat-area">
                 <div class="chat-messages" id="chat-messages">
@@ -551,7 +532,6 @@
             currentUtterance.pitch = 1.1;
             currentUtterance.volume = 1;
 
-            // Обновляем состояние кнопки
             const btn = document.getElementById('speech-control-btn');
             if (btn) {
                 btn.innerHTML = '⏹️ Остановить';
@@ -708,21 +688,17 @@
                 topicsByClass[classNum].push(topic);
             });
 
-            // Отслеживаем, какие классы полностью пройдены
-            let previousClassCompleted = true; // 1 класс всегда доступен
+            let previousClassCompleted = true;
 
             for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
                 const classTopics = topicsByClass[classNum];
                 const sortedTopics = classTopics.sort((a,b) => a.order_num - b.order_num);
 
-                // Проверяем, ВСЕ ли темы этого класса пройдены
                 const allTopicsIds = sortedTopics.map(t => t.id);
                 const allCompleted = allTopicsIds.every(id => completedTopics.includes(id));
 
-                // Класс разблокирован, если предыдущий класс полностью пройден
                 const isClassUnlocked = previousClassCompleted;
 
-                // Добавляем заголовок класса
                 const classDiv = document.createElement('div');
                 classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС ${allCompleted ? '✅' : (isClassUnlocked ? '📖' : '🔒')}</div>`;
                 container.appendChild(classDiv);
@@ -731,13 +707,10 @@
                     const isCompleted = completedTopics.includes(topic.id);
                     let isUnlocked = false;
 
-                    // Для разблокировки темы:
                     if (isClassUnlocked) {
-                        // Если класс разблокирован, то первая тема доступна всегда
                         if (topic.order_num === 1) {
                             isUnlocked = true;
                         } else {
-                            // Следующая тема разблокируется, если предыдущая пройдена
                             const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
                             if (prevTopic && completedTopics.includes(prevTopic.id)) {
                                 isUnlocked = true;
@@ -745,7 +718,6 @@
                         }
                     }
 
-                    // Если тема уже пройдена — она доступна для повторения
                     if (isCompleted) {
                         isUnlocked = true;
                     }
@@ -764,7 +736,6 @@
                     container.appendChild(div);
                 });
 
-                // Следующий класс разблокируется, только если ВСЕ темы текущего класса пройдены
                 previousClassCompleted = allCompleted;
             }
         }
@@ -902,16 +873,6 @@
                 }
             }
         }
-
-        function closeTestPanel() {
-    testMode = false;
-    currentTests = [];
-    userAnswers = [];
-    const panel = document.getElementById('test-panel');
-    const area = document.getElementById('test-area');
-    if (area) area.innerHTML = '';
-    if (panel) panel.style.display = 'none';
-}
 
         function shuffleArray(array) {
             const shuffled = [...array];
@@ -1120,7 +1081,7 @@
             input.value = '';
 
             if (testMode) {
-                addMessage('bot', 'Сейчас у нас активный тест!! Ответь на вопросы в форме выше.');
+                addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.');
                 return;
             }
 
