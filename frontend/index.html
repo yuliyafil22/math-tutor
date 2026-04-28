@@ -379,6 +379,28 @@
             opacity: 0.7;
             pointer-events: none;
         }
+
+        .test-panel {
+    background: rgba(255,255,255,0.08);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 20px;
+    border: 1px solid rgba(255,255,255,0.1);
+}
+
+.test-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.test-panel-title {
+    color: #00ff9d;
+    font-weight: bold;
+    font-size: 1.05rem;
+}
     </style>
 </head>
 <body>
@@ -390,16 +412,13 @@
 
         <div class="main-area">
             <div class="sticky-panel" id="sticky-panel" style="display: none;">
-                <div class="topic-header">
-                    <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
-                    <div class="action-buttons">
-                        <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
-                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
-                        <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
-                        <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">🔊 Остановить</button>
-                    </div>
-                </div>
-            </div>
+                <div class="test-panel" id="test-panel" style="display:none;">
+    <div class="test-panel-header">
+        <div class="test-panel-title">📝 Тест</div>
+        <button class="btn btn-secondary" onclick="closeTestPanel()">✖ Закрыть</button>
+    </div>
+    <div id="test-area"></div>
+</div>
 
             <div class="chat-area">
                 <div class="chat-messages" id="chat-messages">
@@ -883,6 +902,16 @@
                 }
             }
         }
+
+        function closeTestPanel() {
+    testMode = false;
+    currentTests = [];
+    userAnswers = [];
+    const panel = document.getElementById('test-panel');
+    const area = document.getElementById('test-area');
+    if (area) area.innerHTML = '';
+    if (panel) panel.style.display = 'none';
+}
 
         function shuffleArray(array) {
             const shuffled = [...array];
