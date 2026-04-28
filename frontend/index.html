@@ -5,20 +5,250 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Math Tutor — AI-репетитор по математике</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
+        * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
             min-height: 100vh;
             padding: 20px;
         }
-
-        /* Модальное окно логина */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            gap: 20px;
+            height: calc(100vh - 40px);
+        }
+        .sidebar {
+            width: 320px;
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            overflow-y: auto;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .sidebar h2 {
+            color: white;
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+        .user-info {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .user-name { color: #00ff9d; font-weight: bold; }
+        .logout-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 5px 12px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 0.7rem;
+        }
+        .topic-item {
+            padding: 12px 15px;
+            margin-bottom: 8px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(255,255,255,0.05);
+        }
+        .topic-item.completed {
+            background: rgba(0,255,157,0.15);
+            border-left: 3px solid #00ff9d;
+        }
+        .topic-item.completed .topic-title {
+            color: #00ff9d;
+            font-weight: bold;
+        }
+        .topic-item:hover {
+            background: rgba(102,126,234,0.4);
+            transform: translateX(5px);
+        }
+        .topic-class { font-size: 0.7rem; color: #888; margin-bottom: 5px; }
+        .topic-title { font-size: 0.9rem; }
+        .main-area { flex: 1; display: flex; flex-direction: column; gap: 20px; }
+        .sticky-panel {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(26,26,46,0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 12px 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .topic-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .topic-title-header {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #00ff9d;
+            background: rgba(0,0,0,0.3);
+            padding: 6px 12px;
+            border-radius: 20px;
+        }
+        .action-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+        .difficulty-selector {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            background: rgba(0,0,0,0.3);
+            padding: 4px 10px;
+            border-radius: 20px;
+        }
+        .difficulty-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 0.75rem;
+        }
+        .difficulty-btn.active { background: #667eea; }
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.3s ease;
+        }
+        .btn-primary { background: #667eea; color: white; }
+        .btn-primary:hover { background: #5a67d8; transform: translateY(-2px); }
+        .btn-secondary { background: rgba(255,255,255,0.2); color: white; }
+        .btn-secondary:hover { background: rgba(255,255,255,0.3); }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-danger:hover { background: #c0392b; }
+        .chat-area {
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 400px;
+        }
+        .chat-messages { flex: 1; overflow-y: auto; margin-bottom: 15px; padding: 10px; }
+        .message { margin-bottom: 15px; display: flex; }
+        .message.user { justify-content: flex-end; }
+        .message-content {
+            max-width: 80%;
+            padding: 10px 15px;
+            border-radius: 18px;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        .message.user .message-content {
+            background: #667eea;
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        .message.bot .message-content {
+            background: rgba(255,255,255,0.1);
+            color: #ddd;
+            border-bottom-left-radius: 4px;
+        }
+        .speak-btn {
+            background: rgba(102,126,234,0.5);
+            border: none;
+            color: white;
+            padding: 4px 10px;
+            border-radius: 12px;
+            margin-top: 6px;
+            cursor: pointer;
+            font-size: 0.7rem;
+        }
+        .speak-btn:hover { background: #667eea; }
+        .chat-input { display: flex; gap: 10px; margin-top: 15px; }
+        .chat-input input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 25px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            font-size: 1rem;
+            outline: none;
+        }
+        .chat-input input::placeholder { color: #888; }
+        .chat-input button {
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+        }
+        .progress-stats {
+            margin-bottom: 15px;
+            padding: 8px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            text-align: center;
+        }
+        .progress-stats span { color: #00ff9d; font-weight: bold; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(255,255,255,0.1); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #667eea; border-radius: 4px; }
+        .test-container { background: rgba(0,0,0,0.3); border-radius: 15px; padding: 15px; margin: 10px 0; }
+        .test-container h4 { color: #00ff9d; margin-bottom: 15px; }
+        .test-question { margin-bottom: 20px; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 10px; }
+        .test-question-text { color: white; margin-bottom: 10px; font-weight: bold; }
+        .test-options { margin-left: 20px; }
+        .test-option { display: block; margin: 8px 0; cursor: pointer; color: #ddd; }
+        .test-option input { margin-right: 10px; }
+        .test-number-input {
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.1);
+            color: white;
+            width: 150px;
+        }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+        .submit-test-btn { margin-top: 15px; width: 100%; background: #28a745; }
+        .submit-test-btn:hover { background: #218838; }
+        .voice-active {
+            background: #e74c3c;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .test-panel {
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            margin-top: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .test-panel-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 15px; }
+        .test-panel-title { color: #00ff9d; font-weight: bold; font-size: 1rem; }
         .login-overlay {
             position: fixed;
             top: 0;
@@ -32,7 +262,6 @@
             justify-content: center;
             align-items: center;
         }
-
         .login-card {
             background: rgba(26,26,46,0.95);
             border-radius: 30px;
@@ -41,12 +270,7 @@
             width: 350px;
             text-align: center;
         }
-
-        .login-card h2 {
-            color: #00ff9d;
-            margin-bottom: 20px;
-        }
-
+        .login-card h2 { color: #00ff9d; margin-bottom: 20px; }
         .login-card input {
             width: 100%;
             padding: 12px;
@@ -58,7 +282,6 @@
             margin-bottom: 20px;
             outline: none;
         }
-
         .login-card button {
             width: 100%;
             padding: 12px;
@@ -67,433 +290,6 @@
             border: none;
             border-radius: 25px;
             cursor: pointer;
-            font-size: 1rem;
-        }
-
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-            display: flex;
-            gap: 20px;
-            height: calc(100vh - 40px);
-        }
-
-        .sidebar {
-            width: 320px;
-            background: rgba(255,255,255,0.08);
-            backdrop-filter: blur(10px);
-            border-radius: 20px;
-            padding: 20px;
-            overflow-y: auto;
-            border: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .sidebar h2 {
-            color: white;
-            font-size: 1.2rem;
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid rgba(255,255,255,0.2);
-        }
-
-        .user-info {
-            margin-bottom: 15px;
-            padding: 10px;
-            background: rgba(0,0,0,0.3);
-            border-radius: 12px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .user-name {
-            color: #00ff9d;
-            font-weight: bold;
-        }
-
-        .logout-btn {
-            background: rgba(255,255,255,0.2);
-            border: none;
-            color: white;
-            padding: 5px 12px;
-            border-radius: 15px;
-            cursor: pointer;
-            font-size: 0.7rem;
-        }
-
-        .topic-item {
-            padding: 12px 15px;
-            margin-bottom: 8px;
-            border-radius: 12px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            background: rgba(255,255,255,0.05);
-        }
-
-        .topic-item.completed {
-            background: rgba(0,255,157,0.15);
-            border-left: 3px solid #00ff9d;
-        }
-
-        .topic-item.completed .topic-title {
-            color: #00ff9d;
-            font-weight: bold;
-        }
-
-        .topic-item.locked {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        .topic-item.locked .topic-title {
-            color: #888;
-        }
-
-        .topic-item.unlocked {
-            background: rgba(102,126,234,0.2);
-        }
-
-        .topic-item.unlocked .topic-title {
-            color: white;
-            font-weight: normal;
-        }
-
-        .topic-item:hover:not(.locked) {
-            background: rgba(102,126,234,0.4);
-            transform: translateX(5px);
-        }
-
-        .topic-class {
-            font-size: 0.7rem;
-            color: #888;
-            margin-bottom: 5px;
-        }
-
-        .topic-title {
-            font-size: 0.9rem;
-        }
-
-        .main-area {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
-
-        .sticky-panel {
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            background: rgba(26,26,46,0.95);
-            backdrop-filter: blur(10px);
-            border-radius: 20px;
-            padding: 12px 20px;
-            border: 1px solid rgba(255,255,255,0.2);
-        }
-
-        .topic-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-        }
-
-        .topic-title-header {
-            font-size: 1.1rem;
-            font-weight: bold;
-            color: #00ff9d;
-            background: rgba(0,0,0,0.3);
-            padding: 6px 12px;
-            border-radius: 20px;
-        }
-
-        .action-buttons {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .difficulty-selector {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-            background: rgba(0,0,0,0.3);
-            padding: 4px 10px;
-            border-radius: 20px;
-        }
-
-        .difficulty-btn {
-            background: rgba(255,255,255,0.2);
-            border: none;
-            color: white;
-            padding: 4px 12px;
-            border-radius: 15px;
-            cursor: pointer;
-            font-size: 0.75rem;
-        }
-
-        .difficulty-btn.active {
-            background: #667eea;
-        }
-
-        .btn {
-            padding: 8px 16px;
-            border: none;
-            border-radius: 20px;
-            cursor: pointer;
-            font-size: 0.85rem;
-            transition: all 0.3s ease;
-        }
-
-        .btn-primary {
-            background: #667eea;
-            color: white;
-        }
-
-        .btn-primary:hover {
-            background: #5a67d8;
-            transform: translateY(-2px);
-        }
-
-        .btn-secondary {
-            background: rgba(255,255,255,0.2);
-            color: white;
-        }
-
-        .btn-secondary:hover {
-            background: rgba(255,255,255,0.3);
-        }
-
-        .btn-danger {
-            background: #e74c3c;
-            color: white;
-        }
-
-        .btn-danger:hover {
-            background: #c0392b;
-        }
-
-        .chat-area {
-            background: rgba(255,255,255,0.08);
-            backdrop-filter: blur(10px);
-            border-radius: 20px;
-            padding: 20px;
-            border: 1px solid rgba(255,255,255,0.1);
-            display: flex;
-            flex-direction: column;
-            flex: 1;
-            min-height: 400px;
-        }
-
-        .chat-messages {
-            flex: 1;
-            overflow-y: auto;
-            margin-bottom: 15px;
-            padding: 10px;
-        }
-
-        .message {
-            margin-bottom: 15px;
-            display: flex;
-        }
-
-        .message.user {
-            justify-content: flex-end;
-        }
-
-        .message-content {
-            max-width: 80%;
-            padding: 10px 15px;
-            border-radius: 18px;
-            font-size: 0.9rem;
-            line-height: 1.5;
-        }
-
-        .message.user .message-content {
-            background: #667eea;
-            color: white;
-            border-bottom-right-radius: 4px;
-        }
-
-        .message.bot .message-content {
-            background: rgba(255,255,255,0.1);
-            color: #ddd;
-            border-bottom-left-radius: 4px;
-        }
-
-        .speak-btn {
-            background: rgba(102,126,234,0.5);
-            border: none;
-            color: white;
-            padding: 4px 10px;
-            border-radius: 12px;
-            margin-top: 6px;
-            cursor: pointer;
-            font-size: 0.7rem;
-        }
-
-        .speak-btn:hover {
-            background: #667eea;
-        }
-
-        .chat-input {
-            display: flex;
-            gap: 10px;
-            margin-top: 15px;
-        }
-
-        .chat-input input {
-            flex: 1;
-            padding: 12px;
-            border: 1px solid rgba(255,255,255,0.2);
-            border-radius: 25px;
-            background: rgba(255,255,255,0.1);
-            color: white;
-            font-size: 1rem;
-            outline: none;
-        }
-
-        .chat-input input::placeholder {
-            color: #888;
-        }
-
-        .chat-input button {
-            padding: 12px 24px;
-            background: #667eea;
-            color: white;
-            border: none;
-            border-radius: 25px;
-            cursor: pointer;
-        }
-
-        .progress-stats {
-            margin-bottom: 15px;
-            padding: 8px;
-            background: rgba(0,0,0,0.3);
-            border-radius: 10px;
-            text-align: center;
-        }
-
-        .progress-stats span {
-            color: #00ff9d;
-            font-weight: bold;
-        }
-
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        ::-webkit-scrollbar-track {
-            background: rgba(255,255,255,0.1);
-            border-radius: 4px;
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: #667eea;
-            border-radius: 4px;
-        }
-
-        .test-container {
-            background: rgba(0,0,0,0.3);
-            border-radius: 15px;
-            padding: 15px;
-            margin: 10px 0;
-        }
-
-        .test-container h4 {
-            color: #00ff9d;
-            margin-bottom: 15px;
-        }
-
-        .test-question {
-            margin-bottom: 20px;
-            padding: 10px;
-            background: rgba(255,255,255,0.05);
-            border-radius: 10px;
-        }
-
-        .test-question-text {
-            color: white;
-            margin-bottom: 10px;
-            font-weight: bold;
-        }
-
-        .test-options {
-            margin-left: 20px;
-        }
-
-        .test-option {
-            display: block;
-            margin: 8px 0;
-            cursor: pointer;
-            color: #ddd;
-        }
-
-        .test-option input {
-            margin-right: 10px;
-        }
-
-        .test-number-input {
-            padding: 8px;
-            border-radius: 8px;
-            border: 1px solid rgba(255,255,255,0.2);
-            background: rgba(255,255,255,0.1);
-            color: white;
-            width: 150px;
-        }
-
-        input[type=number]::-webkit-inner-spin-button,
-        input[type=number]::-webkit-outer-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-
-        input[type=number] {
-            -moz-appearance: textfield;
-            appearance: textfield;
-        }
-
-        .submit-test-btn {
-            margin-top: 15px;
-            width: 100%;
-            background: #28a745;
-        }
-
-        .submit-test-btn:hover {
-            background: #218838;
-        }
-
-        .voice-active {
-            background: #e74c3c;
-            animation: pulse 1s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.7; }
-        }
-
-        .test-panel {
-            background: rgba(255,255,255,0.08);
-            backdrop-filter: blur(10px);
-            border-radius: 20px;
-            padding: 20px;
-            margin-top: 20px;
-            border: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .test-panel-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 15px;
-        }
-
-        .test-panel-title {
-            color: #00ff9d;
-            font-weight: bold;
             font-size: 1rem;
         }
     </style>
@@ -575,12 +371,12 @@
         let isSpeaking = false;
         let currentDifficulty = 'medium';
         let currentStudent = null;
+        let studentProgress = {}; // Храним прогресс из Supabase
 
-        // Хранилище использованных тестов (чтобы не повторялись)
         let usedTestHashes = JSON.parse(localStorage.getItem('usedTestHashes') || '{}');
 
         // ========== ЛОГИН ==========
-        function login() {
+        async function login() {
             const name = document.getElementById('student-name').value.trim();
             if (!name) {
                 alert('Пожалуйста, введи своё имя');
@@ -590,14 +386,16 @@
             document.getElementById('user-name-display').innerText = currentStudent;
             document.getElementById('login-overlay').style.display = 'none';
             document.getElementById('main-app').style.display = 'flex';
-            loadTopics();
+
+            await loadStudentProgress();
+            await loadTopics();
         }
 
         function logout() {
             currentStudent = null;
+            studentProgress = {};
             document.getElementById('login-overlay').style.display = 'flex';
             document.getElementById('main-app').style.display = 'none';
-            // Очищаем чат
             document.getElementById('chat-messages').innerHTML = `
                 <div class="message bot">
                     <div class="message-content">
@@ -607,21 +405,59 @@
             `;
         }
 
-        // ========== ХЭШ ДЛЯ ТЕСТОВ (чтобы не повторялись) ==========
-        function getTestHash(topicId, questions) {
-            const qTexts = questions.map(q => q.text).join('|');
-            return `${topicId}-${currentDifficulty}-${qTexts}`;
+        // ========== ЗАГРУЗКА ПРОГРЕССА ИЗ SUPABASE ==========
+        async function loadStudentProgress() {
+            try {
+                const response = await fetch(`${API_URL}/get-progress?student_name=${encodeURIComponent(currentStudent)}`);
+                const data = await response.json();
+                studentProgress = data.progress || {};
+                console.log('Прогресс загружен:', studentProgress);
+            } catch (error) {
+                console.error('Ошибка загрузки прогресса:', error);
+                studentProgress = {};
+            }
         }
 
-        function isTestUsed(topicId, questions) {
-            const hash = getTestHash(topicId, questions);
-            return usedTestHashes[hash] === true;
+        async function saveProgressToDB(topicId, score = 80) {
+            try {
+                await fetch(`${API_URL}/save-progress`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        student_name: currentStudent,
+                        topic_id: topicId,
+                        score: score
+                    })
+                });
+                // Обновляем локальный прогресс
+                studentProgress[topicId] = { completed: true, score: score };
+                console.log(`Прогресс сохранен для темы ${topicId}`);
+            } catch (error) {
+                console.error('Ошибка сохранения прогресса:', error);
+            }
         }
 
-        function markTestUsed(topicId, questions) {
-            const hash = getTestHash(topicId, questions);
-            usedTestHashes[hash] = true;
-            localStorage.setItem('usedTestHashes', JSON.stringify(usedTestHashes));
+        async function saveTestHistory(topicId, testHash, score, totalQuestions, answers) {
+            try {
+                await fetch(`${API_URL}/save-test-history`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        student_name: currentStudent,
+                        topic_id: topicId,
+                        test_hash: testHash,
+                        score: score,
+                        total_questions: totalQuestions,
+                        answers: answers
+                    })
+                });
+            } catch (error) {
+                console.error('Ошибка сохранения истории теста:', error);
+            }
+        }
+
+        function isTopicCompleted(topicId) {
+            return studentProgress[topicId]?.completed === true;
         }
 
         // ========== СЛОЖНОСТЬ ==========
@@ -635,6 +471,22 @@
                 }
             });
             addMessage('bot', `Сложность изменена на ${level === 'medium' ? 'Средний' : 'Сложный'} уровень.`, true);
+        }
+
+        function getTestHash(topicId, questions) {
+            const qTexts = questions.map(q => q.text).join('|');
+            return `${topicId}-${currentDifficulty}-${qTexts.substring(0, 100)}`;
+        }
+
+        function isTestUsed(topicId, questions) {
+            const hash = getTestHash(topicId, questions);
+            return usedTestHashes[hash] === true;
+        }
+
+        function markTestUsed(topicId, questions) {
+            const hash = getTestHash(topicId, questions);
+            usedTestHashes[hash] = true;
+            localStorage.setItem('usedTestHashes', JSON.stringify(usedTestHashes));
         }
 
         function getOptionValueByLetter(question, letter) {
@@ -666,23 +518,17 @@
         function isAnswerCorrect(question, userAnswer) {
             let userValue = userAnswer;
             let correctValue = question.correct;
-
             if (question.options && /^[A-D]$/i.test(correctValue)) {
                 correctValue = getOptionValueByLetter(question, correctValue);
             }
-
             const normalizedUser = normalizeAnswer(userValue);
             const normalizedCorrect = normalizeAnswer(correctValue);
-
             if (normalizedUser === normalizedCorrect) return true;
-
             const userNum = parseFloat(normalizedUser);
             const correctNum = parseFloat(normalizedCorrect);
             if (!isNaN(userNum) && !isNaN(correctNum) && userNum === correctNum) return true;
-
             if (normalizedUser.length === 1 && normalizedCorrect.length === 1 &&
                 normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) return true;
-
             return false;
         }
 
@@ -704,13 +550,11 @@
             if (currentUtterance) speechSynthesis.cancel();
             let speechText = textToSpeechFormat(text);
             speechText = speechText.replace(/[*_#]/g, '');
-
             currentUtterance = new SpeechSynthesisUtterance(speechText);
             currentUtterance.lang = 'ru-RU';
             currentUtterance.rate = 0.85;
             currentUtterance.pitch = 1.1;
             currentUtterance.volume = 1;
-
             const btn = document.getElementById('speech-control-btn');
             if (btn) {
                 btn.innerHTML = '⏹️ Остановить';
@@ -718,7 +562,6 @@
                 btn.classList.add('btn-danger');
                 isSpeaking = true;
             }
-
             currentUtterance.onend = function() {
                 if (btn) {
                     btn.innerHTML = '🔊 Остановить';
@@ -728,13 +571,9 @@
                 }
                 currentUtterance = null;
             };
-
             const voices = speechSynthesis.getVoices();
             const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
-            if (russianVoice) {
-                currentUtterance.voice = russianVoice;
-            }
-
+            if (russianVoice) currentUtterance.voice = russianVoice;
             speechSynthesis.speak(currentUtterance);
         }
 
@@ -787,15 +626,8 @@
             `;
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
-
-            const skipSpeak = text.includes('Генерирую тест') ||
-                              text.includes('Давай попробуем') ||
-                              text.includes('Поздравляю') ||
-                              text.includes('РЕЗУЛЬТАТ ТЕСТА') ||
-                              text.includes('Результат теста');
-            if (sender === 'bot' && autoSpeak && !skipSpeak) {
-                speakText(cleanText);
-            }
+            const skipSpeak = text.includes('Генерирую тест') || text.includes('Давай попробуем') || text.includes('Поздравляю') || text.includes('РЕЗУЛЬТАТ ТЕСТА') || text.includes('Результат теста');
+            if (sender === 'bot' && autoSpeak && !skipSpeak) speakText(cleanText);
         }
 
         function clearChat() {
@@ -868,7 +700,6 @@
         function renderTopics() {
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
-            const completedTopics = JSON.parse(localStorage.getItem(`completedTopics_${currentStudent}`) || '[]');
             const topicsByClass = {};
 
             topics.forEach(topic => {
@@ -877,63 +708,39 @@
                 topicsByClass[classNum].push(topic);
             });
 
-            let previousClassCompleted = true;
-
             for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
                 const classTopics = topicsByClass[classNum];
                 const sortedTopics = classTopics.sort((a,b) => a.order_num - b.order_num);
 
-                const allTopicsIds = sortedTopics.map(t => t.id);
-                const allCompleted = allTopicsIds.every(id => completedTopics.includes(id));
-
-                const isClassUnlocked = previousClassCompleted;
-
                 const classDiv = document.createElement('div');
-                classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС ${allCompleted ? '✅' : (isClassUnlocked ? '📖' : '🔒')}</div>`;
+                classDiv.innerHTML = `<div style="color:#00ff9d; margin:15px 0 10px 0; font-weight:bold;">${classNum} КЛАСС</div>`;
                 container.appendChild(classDiv);
 
                 sortedTopics.forEach(topic => {
-                    const isCompleted = completedTopics.includes(topic.id);
-                    let isUnlocked = false;
+                    const isCompleted = isTopicCompleted(topic.id);
 
-                    if (isClassUnlocked) {
-                        if (topic.order_num === 1) {
-                            isUnlocked = true;
-                        } else {
-                            const prevTopic = sortedTopics.find(t => t.order_num === topic.order_num - 1);
-                            if (prevTopic && completedTopics.includes(prevTopic.id)) {
-                                isUnlocked = true;
-                            }
-                        }
-                    }
-
-                    if (isCompleted) isUnlocked = true;
-
-                    let statusClass = 'locked';
+                    let statusClass = '';
                     if (isCompleted) statusClass = 'completed';
-                    else if (isUnlocked) statusClass = 'unlocked';
 
                     const div = document.createElement('div');
                     div.className = `topic-item ${statusClass}`;
-                    if (isUnlocked) div.onclick = () => selectTopic(topic);
-                    div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
+                    div.onclick = () => selectTopic(topic);
+                    div.innerHTML = `<div class="topic-class">${isCompleted ? '✅' : '📖'}</div>
                                     <div class="topic-title">${topic.title}</div>`;
                     container.appendChild(div);
                 });
-
-                previousClassCompleted = allCompleted;
             }
         }
 
         function updateStats() {
-            const completed = JSON.parse(localStorage.getItem(`completedTopics_${currentStudent}`) || '[]');
+            const completedCount = Object.values(studentProgress).filter(p => p.completed).length;
             const total = topics.length;
-            const progress = total > 0 ? Math.round(completed.length / total * 100) : 0;
+            const progress = total > 0 ? Math.round(completedCount / total * 100) : 0;
             const existingStats = document.querySelector('.progress-stats');
             if (existingStats) existingStats.remove();
             const statsDiv = document.createElement('div');
             statsDiv.className = 'progress-stats';
-            statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completed.length}/${total} тем)</span>`;
+            statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completedCount}/${total} тем)</span>`;
             const sidebar = document.querySelector('.sidebar');
             if (sidebar.firstChild) sidebar.insertBefore(statsDiv, sidebar.firstChild);
             else sidebar.appendChild(statsDiv);
@@ -944,14 +751,10 @@
             testMode = false;
             currentTests = [];
             isGeneratingTest = false;
-
-            // Очищаем чат при выборе новой темы
             clearChat();
-
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
             document.getElementById('current-topic-title').innerHTML = topic.title;
-
             try {
                 const response = await fetch(`${API_URL}/explain`, {
                     method: 'POST',
@@ -1003,16 +806,13 @@
                 console.log('Тест уже генерируется, пропускаем');
                 return;
             }
-
             isGeneratingTest = true;
             const startBtn = document.getElementById('start-test-btn');
             if (startBtn) {
                 startBtn.disabled = true;
                 startBtn.textContent = '⏳ Генерация...';
             }
-
             addMessage('bot', `📝 Генерирую новый тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)...`);
-
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -1027,38 +827,26 @@
                 });
                 const data = await response.json();
                 let tests = data.questions || [];
-
                 if (tests.length === 0 || !tests[0].text) {
-                    tests = generateFallbackTests(currentTopic.title);
+                    tests = generateFreshTests(currentTopic.title);
                 }
-
-                // Проверяем, не использовался ли уже этот набор тестов
                 if (isTestUsed(currentTopic.id, tests)) {
-                    console.log('Тесты уже использовались, генерируем новые');
-                    // Перемешиваем и пробуем снова
                     tests = shuffleArray(tests);
                     if (isTestUsed(currentTopic.id, tests)) {
-                        // Если всё равно использованы, генерируем fallback с изменёнными числами
                         tests = generateFreshTests(currentTopic.title);
                     }
                 }
-
-                currentTests = tests.slice(0, 6); // 5 вопросов + 1 задача
+                currentTests = tests.slice(0, 6);
                 markTestUsed(currentTopic.id, currentTests);
-
                 currentTests = currentTests.map(q => ({
                     ...q,
                     text: cleanQuestionText(q.text),
                     correct: String(q.correct).trim()
                 }));
-
-                console.log('Тесты загружены:', currentTests);
-
                 if (currentTests.length === 0) {
                     addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
                     return;
                 }
-
                 testMode = true;
                 userAnswers = [];
                 displayTest();
@@ -1078,7 +866,6 @@
             const topic = topicTitle.toLowerCase();
             const isHard = currentDifficulty === 'hard';
             const multiplier = isHard ? 2 : 1;
-
             const templates = {
                 perimeter: [
                     {type: "number", text: `Чему равен периметр квадрата со стороной ${5 * multiplier} см?`, correct: `${20 * multiplier}`},
@@ -1105,19 +892,16 @@
                     {type: "number", text: `Задача: В магазине было ${100 * multiplier} кг яблок. За день продали ${45 * multiplier} кг. Сколько кг яблок осталось?`, correct: `${55 * multiplier}`}
                 ]
             };
-
             let pool;
             if (topic.includes('периметр')) pool = templates.perimeter;
             else if (topic.includes('площадь')) pool = templates.area;
             else pool = templates.default;
-
             return shuffleArray(pool);
         }
 
         function closeTestPanel() {
             const ok = confirm('Закрыть тест? Твои ответы не сохранятся.');
             if (!ok) return;
-
             testMode = false;
             currentTests = [];
             userAnswers = [];
@@ -1136,46 +920,23 @@
             return shuffled;
         }
 
-        function generateFallbackTests(topicTitle) {
-            return generateFreshTests(topicTitle);
-        }
-
         function displayTest() {
             const panel = document.getElementById('test-panel');
             const area = document.getElementById('test-area');
-
-            let testHtml = `
-                <div class="test-container">
-                    <h4>📝 ТЕСТ ПО ТЕМЕ (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>
-            `;
+            let testHtml = `<div class="test-container"><h4>📝 ТЕСТ ПО ТЕМЕ (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
             currentTests.forEach((q, idx) => {
-                testHtml += `
-                    <div class="test-question">
-                        <div class="test-question-text">${idx + 1}. ${q.text}</div>
-                        <div class="test-options" id="question-${idx}">
-                `;
+                testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${q.text}</div><div class="test-options" id="question-${idx}">`;
                 if (q.options) {
                     q.options.forEach((opt, optIdx) => {
                         const letter = String.fromCharCode(65 + optIdx);
-                        testHtml += `
-                            <label class="test-option">
-                                <input type="radio" name="q${idx}" value="${opt}">
-                                ${letter}. ${opt}
-                            </label>
-                        `;
+                        testHtml += `<label class="test-option"><input type="radio" name="q${idx}" value="${opt}">${letter}. ${opt}</label>`;
                     });
                 } else {
-                    testHtml += `
-                        <input type="number" id="answer-${idx}" class="test-number-input" placeholder="Введи число">
-                    `;
+                    testHtml += `<input type="number" id="answer-${idx}" class="test-number-input" placeholder="Введи число">`;
                 }
                 testHtml += `</div></div>`;
             });
-            testHtml += `
-                    <button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button>
-                </div>
-            `;
-
+            testHtml += `<button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button></div>`;
             if (area) area.innerHTML = testHtml;
             if (panel) panel.style.display = 'block';
         }
@@ -1183,11 +944,9 @@
         function submitTestAnswers() {
             const newAnswers = [];
             let allAnswered = true;
-
             for (let i = 0; i < currentTests.length; i++) {
                 const question = currentTests[i];
                 let userAnswer = null;
-
                 if (question.options) {
                     const selected = document.querySelector(`input[name="q${i}"]:checked`);
                     if (selected) userAnswer = selected.value;
@@ -1197,81 +956,49 @@
                     if (input && input.value) userAnswer = input.value;
                     else allAnswered = false;
                 }
-
                 if (userAnswer !== null) {
                     const isCorrect = isAnswerCorrect(question, userAnswer);
-                    newAnswers.push({
-                        question: question.text,
-                        userAnswer: userAnswer,
-                        is_correct: isCorrect,
-                        correctAnswer: question.correct
-                    });
+                    newAnswers.push({ question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
                 }
             }
-
             if (!allAnswered) {
                 addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
                 return;
             }
-
             userAnswers = newAnswers;
-
             const panel = document.getElementById('test-panel');
             if (panel) panel.style.display = 'none';
-
             showTestResults();
         }
 
         function showTestResults() {
             const correctCount = userAnswers.filter(a => a.is_correct).length;
             const score = Math.round(correctCount / currentTests.length * 100);
-
-            let resultsHtml = `
-                <div class="test-container">
-                    <h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4>
-                    <div style="text-align: center; font-size: 1.3rem; margin: 15px 0;">
-                        ${correctCount} / ${currentTests.length} (${score}%)
-                    </div>
-            `;
-
+            let resultsHtml = `<div class="test-container"><h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4><div style="text-align:center;font-size:1.3rem;margin:15px 0;">${correctCount} / ${currentTests.length} (${score}%)</div>`;
             userAnswers.forEach((answer, idx) => {
                 const question = currentTests[idx];
                 const isCorrect = answer.is_correct;
                 const userAnswer = answer.userAnswer;
                 const correctAnswer = answer.correctAnswer;
-
                 let displayCorrectAnswer = correctAnswer;
                 if (question.options && /^[A-D]$/i.test(correctAnswer)) {
                     const optionValue = getOptionValueByLetter(question, correctAnswer);
                     if (optionValue) displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
                 }
-
-                resultsHtml += `
-                    <div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
-                        <div class="test-question-text">${idx + 1}. ${question.text}</div>
-                        <div style="margin-left: 20px;">
-                            <span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">
-                                Твой ответ: ${userAnswer}
-                            </span>
-                            ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${displayCorrectAnswer}</span>` : ''}
-                        </div>
-                    </div>
-                `;
+                resultsHtml += `<div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
+                    <div class="test-question-text">${idx + 1}. ${question.text}</div>
+                    <div style="margin-left:20px;"><span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">Твой ответ: ${userAnswer}</span>
+                    ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${displayCorrectAnswer}</span>` : ''}</div></div>`;
             });
-
             resultsHtml += `</div>`;
             addMessage('bot', resultsHtml);
 
             if (score >= 80) {
                 addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!');
-                const completedKey = `completedTopics_${currentStudent}`;
-                const completed = JSON.parse(localStorage.getItem(completedKey) || '[]');
-                if (!completed.includes(currentTopic.id)) {
-                    completed.push(currentTopic.id);
-                    localStorage.setItem(completedKey, JSON.stringify(completed));
-                    renderTopics();
-                    updateStats();
-                }
+                saveProgressToDB(currentTopic.id, score);
+                saveTestHistory(currentTopic.id, getTestHash(currentTopic.id, currentTests), score, currentTests.length, userAnswers);
+                renderTopics();
+                updateStats();
                 testMode = false;
                 currentTests = [];
             } else {
@@ -1286,12 +1013,10 @@
             if (!question) return;
             addMessage('user', question);
             input.value = '';
-
             if (testMode) {
                 addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.');
                 return;
             }
-
             addMessage('bot', '🤔 Думаю...');
             try {
                 const response = await fetch(`${API_URL}/chat`, {
@@ -1306,23 +1031,17 @@
                 });
                 const data = await response.json();
                 const messagesDiv = document.getElementById('chat-messages');
-                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) {
-                    messagesDiv.removeChild(messagesDiv.lastChild);
-                }
+                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
                 let answer = data.answer;
                 addMessage('bot', answer, true);
             } catch (error) {
                 const messagesDiv = document.getElementById('chat-messages');
-                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) {
-                    messagesDiv.removeChild(messagesDiv.lastChild);
-                }
+                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
                 addMessage('bot', 'Ошибка соединения. Попробуй позже.');
             }
         }
 
-        if (speechSynthesis) {
-            speechSynthesis.getVoices();
-        }
+        if (speechSynthesis) speechSynthesis.getVoices();
     </script>
 </body>
 </html>

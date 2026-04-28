@@ -1,5 +1,6 @@
 #main.py
 
+from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
@@ -201,4 +202,76 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
+# ========== ПРОГРЕСС УЧЕНИКА ==========
+
+@app.get("/get-progress")
+async def get_progress(student_name: str):
+    """Получить прогресс ученика"""
+    try:
+        result = supabase.table("student_progress") \
+            .select("topic_id, score, completed") \
+            .eq("student_name", student_name) \
+            .execute()
+
+        progress = {}
+        for row in result.data:
+            progress[row["topic_id"]] = {
+                "completed": row["completed"],
+                "score": row.get("score", 0)
+            }
+
+        return {"progress": progress}
+    except Exception as e:
+        print(f"Ошибка получения прогресса: {e}")
+        return {"progress": {}}
+
+
+@app.post("/save-progress")
+async def save_progress(request: dict):
+    """Сохранить прогресс ученика"""
+    try:
+        student_name = request.get("student_name")
+        topic_id = request.get("topic_id")
+        score = request.get("score", 80)
+
+        result = supabase.table("student_progress").upsert({
+            "student_name": student_name,
+            "topic_id": topic_id,
+            "completed": True,
+            "score": score,
+            "completed_at": datetime.now().isoformat()
+        }).execute()
+
+        return {"success": True}
+    except Exception as e:
+        print(f"Ошибка сохранения прогресса: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/save-test-history")
+async def save_test_history(request: dict):
+    """Сохранить историю теста"""
+    try:
+        student_name = request.get("student_name")
+        topic_id = request.get("topic_id")
+        test_hash = request.get("test_hash")
+        score = request.get("score")
+        total_questions = request.get("total_questions")
+        answers = request.get("answers")
+
+        result = supabase.table("test_history").insert({
+            "student_name": student_name,
+            "topic_id": topic_id,
+            "test_hash": test_hash,
+            "score": score,
+            "total_questions": total_questions,
+            "answers": answers
+        }).execute()
+
+        return {"success": True}
+    except Exception as e:
+        print(f"Ошибка сохранения истории теста: {e}")
+        return {"success": False}
 
