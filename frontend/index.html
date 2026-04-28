@@ -18,6 +18,58 @@
             padding: 20px;
         }
 
+        /* Модальное окно логина */
+        .login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .login-card {
+            background: rgba(26,26,46,0.95);
+            border-radius: 30px;
+            padding: 40px;
+            border: 1px solid rgba(255,255,255,0.2);
+            width: 350px;
+            text-align: center;
+        }
+
+        .login-card h2 {
+            color: #00ff9d;
+            margin-bottom: 20px;
+        }
+
+        .login-card input {
+            width: 100%;
+            padding: 12px;
+            border-radius: 25px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.1);
+            color: white;
+            font-size: 1rem;
+            margin-bottom: 20px;
+            outline: none;
+        }
+
+        .login-card button {
+            width: 100%;
+            padding: 12px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+
         .container {
             max-width: 1400px;
             margin: 0 auto;
@@ -42,6 +94,31 @@
             margin-bottom: 20px;
             padding-bottom: 10px;
             border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .user-info {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .user-name {
+            color: #00ff9d;
+            font-weight: bold;
+        }
+
+        .logout-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 5px 12px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 0.7rem;
         }
 
         .topic-item {
@@ -135,6 +212,29 @@
             display: flex;
             gap: 8px;
             flex-wrap: wrap;
+        }
+
+        .difficulty-selector {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            background: rgba(0,0,0,0.3);
+            padding: 4px 10px;
+            border-radius: 20px;
+        }
+
+        .difficulty-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 0.75rem;
+        }
+
+        .difficulty-btn.active {
+            background: #667eea;
         }
 
         .btn {
@@ -343,7 +443,6 @@
             width: 150px;
         }
 
-        /* Убираем стрелочки у числовых полей */
         input[type=number]::-webkit-inner-spin-button,
         input[type=number]::-webkit-outer-spin-button {
             -webkit-appearance: none;
@@ -375,15 +474,45 @@
             50% { opacity: 0.7; }
         }
 
-        .generating-test {
-            opacity: 0.7;
-            pointer-events: none;
+        .test-panel {
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            margin-top: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .test-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+
+        .test-panel-title {
+            color: #00ff9d;
+            font-weight: bold;
+            font-size: 1rem;
         }
     </style>
 </head>
 <body>
-    <div class="container">
+    <div id="login-overlay" class="login-overlay">
+        <div class="login-card">
+            <h2>🐼 Math Tutor</h2>
+            <input type="text" id="student-name" placeholder="Введи своё имя" maxlength="20">
+            <button onclick="login()">Начать обучение</button>
+        </div>
+    </div>
+
+    <div class="container" id="main-app" style="display: none;">
         <div class="sidebar">
+            <div class="user-info">
+                <span class="user-name" id="user-name-display"></span>
+                <button class="logout-btn" onclick="logout()">🚪 Выйти</button>
+            </div>
             <h2>📚 Темы для изучения</h2>
             <div id="topics-list"></div>
         </div>
@@ -393,12 +522,25 @@
                 <div class="topic-header">
                     <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
                     <div class="action-buttons">
-                        <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить объяснение</button>
+                        <div class="difficulty-selector">
+                            <span style="color:#888; font-size:0.7rem;">Сложность:</span>
+                            <button class="difficulty-btn" data-level="medium" onclick="setDifficulty('medium')">Средний</button>
+                            <button class="difficulty-btn" data-level="hard" onclick="setDifficulty('hard')">Сложный</button>
+                        </div>
+                        <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить</button>
                         <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
-                        <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
+                        <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Голос</button>
                         <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">🔊 Остановить</button>
                     </div>
                 </div>
+            </div>
+
+            <div class="test-panel" id="test-panel" style="display:none;">
+                <div class="test-panel-header">
+                    <div class="test-panel-title">📝 ТЕСТ</div>
+                    <button class="btn btn-secondary" onclick="closeTestPanel()">✖ Закрыть</button>
+                </div>
+                <div id="test-area"></div>
             </div>
 
             <div class="chat-area">
@@ -431,6 +573,69 @@
         let currentUtterance = null;
         let isGeneratingTest = false;
         let isSpeaking = false;
+        let currentDifficulty = 'medium';
+        let currentStudent = null;
+
+        // Хранилище использованных тестов (чтобы не повторялись)
+        let usedTestHashes = JSON.parse(localStorage.getItem('usedTestHashes') || '{}');
+
+        // ========== ЛОГИН ==========
+        function login() {
+            const name = document.getElementById('student-name').value.trim();
+            if (!name) {
+                alert('Пожалуйста, введи своё имя');
+                return;
+            }
+            currentStudent = name;
+            document.getElementById('user-name-display').innerText = currentStudent;
+            document.getElementById('login-overlay').style.display = 'none';
+            document.getElementById('main-app').style.display = 'flex';
+            loadTopics();
+        }
+
+        function logout() {
+            currentStudent = null;
+            document.getElementById('login-overlay').style.display = 'flex';
+            document.getElementById('main-app').style.display = 'none';
+            // Очищаем чат
+            document.getElementById('chat-messages').innerHTML = `
+                <div class="message bot">
+                    <div class="message-content">
+                        Привет! Я твой AI-репетитор по математике. Выбери тему слева, и я помогу тебе её освоить!
+                    </div>
+                </div>
+            `;
+        }
+
+        // ========== ХЭШ ДЛЯ ТЕСТОВ (чтобы не повторялись) ==========
+        function getTestHash(topicId, questions) {
+            const qTexts = questions.map(q => q.text).join('|');
+            return `${topicId}-${currentDifficulty}-${qTexts}`;
+        }
+
+        function isTestUsed(topicId, questions) {
+            const hash = getTestHash(topicId, questions);
+            return usedTestHashes[hash] === true;
+        }
+
+        function markTestUsed(topicId, questions) {
+            const hash = getTestHash(topicId, questions);
+            usedTestHashes[hash] = true;
+            localStorage.setItem('usedTestHashes', JSON.stringify(usedTestHashes));
+        }
+
+        // ========== СЛОЖНОСТЬ ==========
+        function setDifficulty(level) {
+            currentDifficulty = level;
+            document.querySelectorAll('.difficulty-btn').forEach(btn => {
+                if (btn.getAttribute('data-level') === level) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+            addMessage('bot', `Сложность изменена на ${level === 'medium' ? 'Средний' : 'Сложный'} уровень.`, true);
+        }
 
         function getOptionValueByLetter(question, letter) {
             if (!question.options) return null;
@@ -442,22 +647,15 @@
             return null;
         }
 
-        // Нормализация ответа - убираем всё лишнее
         function normalizeAnswer(answer) {
             if (answer === null || answer === undefined) return '';
             let normalized = String(answer).trim();
-            // Убираем единицы измерения (см, м, кг, мм, дм, км)
             normalized = normalized.replace(/\s*(см|м|кг|мм|дм|км|г|т|ц|л|мл|сек|мин|ч|сут|дн)\b/gi, '');
-            // Убираем слово "равно" и "="
             normalized = normalized.replace(/[=]/g, '');
             normalized = normalized.replace(/равно\s*/gi, '');
-            // Убираем пробелы внутри чисел
             normalized = normalized.replace(/\s/g, '');
-            // Убираем точки и запятые в конце
             normalized = normalized.replace(/[.,;:]$/, '');
-            // Приводим к нижнему регистру
             normalized = normalized.toLowerCase();
-            // Преобразуем буквенные ответы A, B, C, D к значениям
             if (normalized === 'a') return 'a';
             if (normalized === 'b') return 'b';
             if (normalized === 'c') return 'c';
@@ -465,44 +663,25 @@
             return normalized;
         }
 
-        // Проверка ответа с улучшенным сравнением
         function isAnswerCorrect(question, userAnswer) {
             let userValue = userAnswer;
             let correctValue = question.correct;
 
-            // Для вопросов с выбором ответа: если правильный ответ — буква (A, B, C, D)
             if (question.options && /^[A-D]$/i.test(correctValue)) {
                 correctValue = getOptionValueByLetter(question, correctValue);
             }
 
-            // Нормализуем оба значения
             const normalizedUser = normalizeAnswer(userValue);
             const normalizedCorrect = normalizeAnswer(correctValue);
 
-            console.log(`Сравнение: "${normalizedUser}" === "${normalizedCorrect}"`);
+            if (normalizedUser === normalizedCorrect) return true;
 
-            // Прямое сравнение
-            if (normalizedUser === normalizedCorrect) {
-                return true;
-            }
-
-            // Если это числовые ответы, пробуем сравнить как числа
             const userNum = parseFloat(normalizedUser);
             const correctNum = parseFloat(normalizedCorrect);
+            if (!isNaN(userNum) && !isNaN(correctNum) && userNum === correctNum) return true;
 
-            if (!isNaN(userNum) && !isNaN(correctNum)) {
-                if (userNum === correctNum) {
-                    console.log(`Числовое сравнение: ${userNum} === ${correctNum} ✅`);
-                    return true;
-                }
-            }
-
-            // Если пользователь ввел "a" а правильный ответ "A"
             if (normalizedUser.length === 1 && normalizedCorrect.length === 1 &&
-                normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) {
-                console.log(`Буквенное сравнение: ${normalizedUser} === ${normalizedCorrect} ✅`);
-                return true;
-            }
+                normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) return true;
 
             return false;
         }
@@ -619,6 +798,17 @@
             }
         }
 
+        function clearChat() {
+            const messagesDiv = document.getElementById('chat-messages');
+            messagesDiv.innerHTML = `
+                <div class="message bot">
+                    <div class="message-content">
+                        Чат очищен! Теперь изучаем тему: "${currentTopic?.title || '?'}"
+                    </div>
+                </div>
+            `;
+        }
+
         function initSpeechRecognition() {
             if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
                 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -660,14 +850,13 @@
             isListening = false;
             const btn = document.getElementById('voice-input-btn');
             btn.classList.remove('voice-active');
-            btn.innerHTML = '🎤 Спросить голосом';
+            btn.innerHTML = '🎤 Голос';
         }
 
         async function loadTopics() {
             try {
-                const response = await fetch(`${API_URL}/topics?user_id=test`);
+                const response = await fetch(`${API_URL}/topics?user_id=${currentStudent}`);
                 topics = await response.json();
-                console.log('Загружено тем:', topics.length);
                 renderTopics();
                 updateStats();
             } catch (error) {
@@ -679,7 +868,7 @@
         function renderTopics() {
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
-            const completedTopics = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+            const completedTopics = JSON.parse(localStorage.getItem(`completedTopics_${currentStudent}`) || '[]');
             const topicsByClass = {};
 
             topics.forEach(topic => {
@@ -718,9 +907,7 @@
                         }
                     }
 
-                    if (isCompleted) {
-                        isUnlocked = true;
-                    }
+                    if (isCompleted) isUnlocked = true;
 
                     let statusClass = 'locked';
                     if (isCompleted) statusClass = 'completed';
@@ -728,9 +915,7 @@
 
                     const div = document.createElement('div');
                     div.className = `topic-item ${statusClass}`;
-                    if (isUnlocked) {
-                        div.onclick = () => selectTopic(topic);
-                    }
+                    if (isUnlocked) div.onclick = () => selectTopic(topic);
                     div.innerHTML = `<div class="topic-class">${statusClass === 'completed' ? '✅' : statusClass === 'unlocked' ? '📖' : '🔒'}</div>
                                     <div class="topic-title">${topic.title}</div>`;
                     container.appendChild(div);
@@ -741,7 +926,7 @@
         }
 
         function updateStats() {
-            const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+            const completed = JSON.parse(localStorage.getItem(`completedTopics_${currentStudent}`) || '[]');
             const total = topics.length;
             const progress = total > 0 ? Math.round(completed.length / total * 100) : 0;
             const existingStats = document.querySelector('.progress-stats');
@@ -759,6 +944,9 @@
             testMode = false;
             currentTests = [];
             isGeneratingTest = false;
+
+            // Очищаем чат при выборе новой темы
+            clearChat();
 
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
@@ -823,7 +1011,7 @@
                 startBtn.textContent = '⏳ Генерация...';
             }
 
-            addMessage('bot', '📝 Генерирую новый тест...');
+            addMessage('bot', `📝 Генерирую новый тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)...`);
 
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
@@ -832,19 +1020,31 @@
                     body: JSON.stringify({
                         topic_id: currentTopic.id,
                         topic_title: currentTopic.title,
-                        num_questions: 5,
+                        num_questions: 6,
+                        difficulty: currentDifficulty,
                         _t: Date.now()
                     })
                 });
                 const data = await response.json();
-                currentTests = data.questions || [];
+                let tests = data.questions || [];
 
-                if (currentTests.length === 0 || !currentTests[0].text) {
-                    console.log('AI не вернул тесты, использую fallback');
-                    currentTests = generateFallbackTests(currentTopic.title);
+                if (tests.length === 0 || !tests[0].text) {
+                    tests = generateFallbackTests(currentTopic.title);
                 }
 
-                currentTests = shuffleArray(currentTests);
+                // Проверяем, не использовался ли уже этот набор тестов
+                if (isTestUsed(currentTopic.id, tests)) {
+                    console.log('Тесты уже использовались, генерируем новые');
+                    // Перемешиваем и пробуем снова
+                    tests = shuffleArray(tests);
+                    if (isTestUsed(currentTopic.id, tests)) {
+                        // Если всё равно использованы, генерируем fallback с изменёнными числами
+                        tests = generateFreshTests(currentTopic.title);
+                    }
+                }
+
+                currentTests = tests.slice(0, 6); // 5 вопросов + 1 задача
+                markTestUsed(currentTopic.id, currentTests);
 
                 currentTests = currentTests.map(q => ({
                     ...q,
@@ -874,6 +1074,59 @@
             }
         }
 
+        function generateFreshTests(topicTitle) {
+            const topic = topicTitle.toLowerCase();
+            const isHard = currentDifficulty === 'hard';
+            const multiplier = isHard ? 2 : 1;
+
+            const templates = {
+                perimeter: [
+                    {type: "number", text: `Чему равен периметр квадрата со стороной ${5 * multiplier} см?`, correct: `${20 * multiplier}`},
+                    {type: "number", text: `Найди периметр прямоугольника с длиной ${8 * multiplier} см и шириной ${3 * multiplier} см`, correct: `${22 * multiplier}`},
+                    {type: "choice", text: `Периметр треугольника со сторонами ${3 * multiplier} см, ${4 * multiplier} см и ${5 * multiplier} см равен:`, options: [`${10 * multiplier} см`, `${11 * multiplier} см`, `${12 * multiplier} см`, `${13 * multiplier} см`], correct: `${12 * multiplier} см`},
+                    {type: "number", text: `Сторона квадрата равна ${7 * multiplier} м. Чему равен его периметр?`, correct: `${28 * multiplier}`},
+                    {type: "choice", text: `Прямоугольник имеет ширину ${4 * multiplier} м и длину ${9 * multiplier} м. Его периметр:`, options: [`${26 * multiplier} м`, `${28 * multiplier} м`, `${30 * multiplier} м`, `${32 * multiplier} м`], correct: `${26 * multiplier} м`},
+                    {type: "number", text: `Задача: Участок прямоугольной формы имеет длину ${12 * multiplier} м и ширину ${8 * multiplier} м. Какой длины забор нужен, чтобы огородить участок?`, correct: `${40 * multiplier}`}
+                ],
+                area: [
+                    {type: "number", text: `Чему равна площадь квадрата со стороной ${6 * multiplier} см?`, correct: `${36 * multiplier * multiplier}`},
+                    {type: "number", text: `Найди площадь прямоугольника с длиной ${9 * multiplier} м и шириной ${4 * multiplier} м`, correct: `${36 * multiplier * multiplier}`},
+                    {type: "choice", text: `Площадь прямоугольника ${5 * multiplier} см × ${8 * multiplier} см равна:`, options: [`${35 * multiplier * multiplier} см²`, `${40 * multiplier * multiplier} см²`, `${45 * multiplier * multiplier} см²`, `${50 * multiplier * multiplier} см²`], correct: `${40 * multiplier * multiplier} см²`},
+                    {type: "number", text: `Сторона квадрата равна ${10 * multiplier} м. Площадь квадрата?`, correct: `${100 * multiplier * multiplier}`},
+                    {type: "choice", text: `Прямоугольник ${12 * multiplier} см × ${3 * multiplier} см имеет площадь:`, options: [`${24 * multiplier * multiplier} см²`, `${36 * multiplier * multiplier} см²`, `${48 * multiplier * multiplier} см²`, `${60 * multiplier * multiplier} см²`], correct: `${36 * multiplier * multiplier} см²`},
+                    {type: "number", text: `Задача: Пол в комнате имеет форму прямоугольника длиной ${7 * multiplier} м и шириной ${5 * multiplier} м. Сколько квадратных метров составляет площадь пола?`, correct: `${35 * multiplier * multiplier}`}
+                ],
+                default: [
+                    {type: "choice", text: `${25 * multiplier} + ${37 * multiplier} = ?`, options: [`${52 * multiplier}`, `${62 * multiplier}`, `${72 * multiplier}`, `${42 * multiplier}`], correct: `${62 * multiplier}`},
+                    {type: "choice", text: `${123 * multiplier} + ${456 * multiplier} = ?`, options: [`${579 * multiplier}`, `${569 * multiplier}`, `${589 * multiplier}`, `${599 * multiplier}`], correct: `${579 * multiplier}`},
+                    {type: "number", text: `${100 * multiplier} - ${45 * multiplier} = ?`, correct: `${55 * multiplier}`},
+                    {type: "choice", text: `${8 * multiplier} × ${7 * multiplier} = ?`, options: [`${48 * multiplier}`, `${56 * multiplier}`, `${64 * multiplier}`, `${54 * multiplier}`], correct: `${56 * multiplier}`},
+                    {type: "number", text: `${15 * multiplier} - ${7 * multiplier} = ?`, correct: `${8 * multiplier}`},
+                    {type: "number", text: `Задача: В магазине было ${100 * multiplier} кг яблок. За день продали ${45 * multiplier} кг. Сколько кг яблок осталось?`, correct: `${55 * multiplier}`}
+                ]
+            };
+
+            let pool;
+            if (topic.includes('периметр')) pool = templates.perimeter;
+            else if (topic.includes('площадь')) pool = templates.area;
+            else pool = templates.default;
+
+            return shuffleArray(pool);
+        }
+
+        function closeTestPanel() {
+            const ok = confirm('Закрыть тест? Твои ответы не сохранятся.');
+            if (!ok) return;
+
+            testMode = false;
+            currentTests = [];
+            userAnswers = [];
+            const panel = document.getElementById('test-panel');
+            const area = document.getElementById('test-area');
+            if (area) area.innerHTML = '';
+            if (panel) panel.style.display = 'none';
+        }
+
         function shuffleArray(array) {
             const shuffled = [...array];
             for (let i = shuffled.length - 1; i > 0; i--) {
@@ -884,50 +1137,16 @@
         }
 
         function generateFallbackTests(topicTitle) {
-            const topic = topicTitle.toLowerCase();
-
-            const pools = {
-                perimeter: [
-                    {type: "number", text: "Чему равен периметр квадрата со стороной 5 см?", correct: "20"},
-                    {type: "number", text: "Найди периметр прямоугольника с длиной 8 см и шириной 3 см", correct: "22"},
-                    {type: "choice", text: "Периметр треугольника со сторонами 3 см, 4 см и 5 см равен:", options: ["10 см", "11 см", "12 см", "13 см"], correct: "12 см"},
-                    {type: "number", text: "Сторона квадрата равна 7 м. Чему равен его периметр?", correct: "28"},
-                    {type: "choice", text: "Прямоугольник имеет ширину 4 м и длину 9 м. Его периметр:", options: ["26 м", "28 м", "30 м", "32 м"], correct: "26 м"},
-                    {type: "number", text: "Найди периметр квадрата со стороной 12 см", correct: "48"},
-                    {type: "number", text: "Прямоугольник имеет длину 15 м и ширину 10 м. Периметр?", correct: "50"},
-                    {type: "choice", text: "Стороны прямоугольника 6 см и 4 см. Периметр:", options: ["20 см", "24 см", "28 см", "32 см"], correct: "20 см"},
-                    {type: "number", text: "Квадрат со стороной 9 см. Периметр?", correct: "36"},
-                    {type: "choice", text: "Треугольник 3 см, 5 см, 7 см. Периметр:", options: ["12 см", "13 см", "14 см", "15 см"], correct: "15 см"}
-                ],
-                area: [
-                    {type: "number", text: "Чему равна площадь квадрата со стороной 6 см?", correct: "36"},
-                    {type: "number", text: "Найди площадь прямоугольника с длиной 9 м и шириной 4 м", correct: "36"},
-                    {type: "choice", text: "Площадь прямоугольника 5 см × 8 см равна:", options: ["35 см²", "40 см²", "45 см²", "50 см²"], correct: "40 см²"},
-                    {type: "number", text: "Сторона квадрата равна 10 м. Площадь квадрата?", correct: "100"},
-                    {type: "choice", text: "Прямоугольник 12 см × 3 см имеет площадь:", options: ["24 см²", "36 см²", "48 см²", "60 см²"], correct: "36 см²"}
-                ],
-                default: [
-                    {type: "choice", text: "25 + 37 = ?", options: ["52", "62", "72", "42"], correct: "62"},
-                    {type: "choice", text: "123 + 456 = ?", options: ["579", "569", "589", "599"], correct: "579"},
-                    {type: "number", text: "100 - 45 = ?", correct: "55"},
-                    {type: "choice", text: "8 × 7 = ?", options: ["48", "56", "64", "54"], correct: "56"},
-                    {type: "number", text: "15 - 7 = ?", correct: "8"}
-                ]
-            };
-
-            let pool;
-            if (topic.includes('периметр')) pool = pools.perimeter;
-            else if (topic.includes('площадь')) pool = pools.area;
-            else pool = pools.default;
-
-            const shuffled = shuffleArray(pool);
-            return shuffled.slice(0, 5);
+            return generateFreshTests(topicTitle);
         }
 
         function displayTest() {
+            const panel = document.getElementById('test-panel');
+            const area = document.getElementById('test-area');
+
             let testHtml = `
                 <div class="test-container">
-                    <h4>📝 ТЕСТ ПО ТЕМЕ</h4>
+                    <h4>📝 ТЕСТ ПО ТЕМЕ (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>
             `;
             currentTests.forEach((q, idx) => {
                 testHtml += `
@@ -956,7 +1175,9 @@
                     <button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button>
                 </div>
             `;
-            addMessage('bot', testHtml);
+
+            if (area) area.innerHTML = testHtml;
+            if (panel) panel.style.display = 'block';
         }
 
         function submitTestAnswers() {
@@ -979,11 +1200,6 @@
 
                 if (userAnswer !== null) {
                     const isCorrect = isAnswerCorrect(question, userAnswer);
-                    console.log(`Вопрос ${i+1}: "${question.text}"`);
-                    console.log(`  Ответ пользователя: "${userAnswer}"`);
-                    console.log(`  Правильный ответ: "${question.correct}"`);
-                    console.log(`  Результат: ${isCorrect ? '✅' : '❌'}`);
-
                     newAnswers.push({
                         question: question.text,
                         userAnswer: userAnswer,
@@ -1000,14 +1216,8 @@
 
             userAnswers = newAnswers;
 
-            const messagesDiv = document.getElementById('chat-messages');
-            const botMessages = messagesDiv.querySelectorAll('.message.bot');
-            if (botMessages.length > 0) {
-                const lastBotMsg = botMessages[botMessages.length - 1];
-                if (lastBotMsg && lastBotMsg.textContent.includes('ТЕСТ ПО ТЕМЕ')) {
-                    messagesDiv.removeChild(lastBotMsg);
-                }
-            }
+            const panel = document.getElementById('test-panel');
+            if (panel) panel.style.display = 'none';
 
             showTestResults();
         }
@@ -1033,9 +1243,7 @@
                 let displayCorrectAnswer = correctAnswer;
                 if (question.options && /^[A-D]$/i.test(correctAnswer)) {
                     const optionValue = getOptionValueByLetter(question, correctAnswer);
-                    if (optionValue) {
-                        displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
-                    }
+                    if (optionValue) displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
                 }
 
                 resultsHtml += `
@@ -1056,10 +1264,11 @@
 
             if (score >= 80) {
                 addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!');
-                const completed = JSON.parse(localStorage.getItem('completedTopics') || '[]');
+                const completedKey = `completedTopics_${currentStudent}`;
+                const completed = JSON.parse(localStorage.getItem(completedKey) || '[]');
                 if (!completed.includes(currentTopic.id)) {
                     completed.push(currentTopic.id);
-                    localStorage.setItem('completedTopics', JSON.stringify(completed));
+                    localStorage.setItem(completedKey, JSON.stringify(completed));
                     renderTopics();
                     updateStats();
                 }
@@ -1067,9 +1276,7 @@
                 currentTests = [];
             } else {
                 addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.');
-                setTimeout(() => {
-                    startTest();
-                }, 2000);
+                setTimeout(() => startTest(), 2000);
             }
         }
 
@@ -1112,8 +1319,6 @@
                 addMessage('bot', 'Ошибка соединения. Попробуй позже.');
             }
         }
-
-        loadTopics();
 
         if (speechSynthesis) {
             speechSynthesis.getVoices();
