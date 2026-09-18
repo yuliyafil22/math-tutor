@@ -150,11 +150,37 @@
         .message { margin-bottom: 15px; display: flex; }
         .message.user { justify-content: flex-end; }
         .message-content {
-            max-width: 80%;
-            padding: 10px 15px;
+            max-width: 85%;
+            padding: 14px 18px;
             border-radius: 18px;
-            font-size: 0.9rem;
-            line-height: 1.5;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            white-space: pre-wrap; /* Сохраняет перенос строк из Markdown */
+        }
+
+        /* Красивые отступы для абзацев и списков в чате */
+        .message-content p {
+            margin-bottom: 10px;
+        }
+
+        .message-content ul, .message-content ol {
+            margin: 8px 0 12px 20px;
+            padding-left: 5px;
+        }
+
+        .message-content li {
+            margin-bottom: 6px; /* Отступ между шагами действий */
+        }
+
+        /* Выделение математических примеров и шагов крупным шрифтом */
+        .message-content strong, .message-content b {
+            color: #00ff9d;
+            font-size: 1.05rem; /* Сделать примеры и шаги чуть крупнее */
+            font-weight: 600;
+        }
+
+        .message.user .message-content strong {
+            color: #fff;
         }
         .message.user .message-content {
             background: #667eea;
@@ -633,11 +659,18 @@
             const messagesDiv = document.getElementById('chat-messages');
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${sender}`;
+
+            // Заменяем переносы строк на теги <br> и делаем выделение красивым
+            let formattedText = text
+                .replace(/\n\n/g, '<br><br>')
+                .replace(/\n/g, '<br>');
+
             const cleanText = text.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '');
+
             messageDiv.innerHTML = `
                 <div class="message-content">
-                    ${text}
-                    ${sender === 'bot' ? `<button class="speak-btn" onclick="speakText('${cleanText.replace(/'/g, "\\'")}')">🔊 Озвучить</button>` : ''}
+                    ${formattedText}
+                    ${sender === 'bot' ? `<br><button class="speak-btn" onclick="speakText('${cleanText.replace(/'/g, "\\'")}')">🔊 Озвучить</button>` : ''}
                 </div>
             `;
             messagesDiv.appendChild(messageDiv);
