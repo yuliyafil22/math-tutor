@@ -299,6 +299,19 @@ async def save_test_history(request: dict):
         print(f"Ошибка сохранения истории теста: {e}")
         return {"success": False}
 
+@app.get("/topics/{topic_id}/exercises")
+async def get_topic_exercises(topic_id: int):
+    """Получить список всех упражнений для конкретной темы"""
+    try:
+        result = supabase.table("exercises") \
+            .select("id, exercise_number, task_text") \
+            .eq("topic_id", topic_id) \
+            .order("id") \
+            .execute()
+        return result.data
+    except Exception as e:
+        print(f"❌ Ошибка получения упражнений: {e}")
+        return []
 
 if __name__ == "__main__":
     import uvicorn
