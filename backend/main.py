@@ -1,5 +1,3 @@
-#main.py
-
 from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -63,13 +61,13 @@ async def explain_topic(request: dict):
     try:
         topic_title = request.get("topic_title", "")
         prompt = f"""
-Ты — терпеливый репетитор математики для 4 класса.
+Ты — терпеливый и добрый репетитор математики для учеников 1-5 классов.
 Объясни тему: {topic_title}
 
-Говори просто, как с ребенком. Используй аналогии.
-В конце дай 2-3 примера.
+Говори просто, как с ребенком. Используй понятные жизненные аналогии (пицца, конфеты, Lego, деньги).
+В конце дай 2-3 наглядных примера.
 
-Верни JSON: {{"explanation": "текст", "examples": ["пример1", "пример2"]}}
+Верни JSON: {{"explanation": "текст объяснения", "examples": ["пример1", "пример2"]}}
 """
         response = client.chat.completions.create(
             model="gpt-4o-mini",
@@ -94,7 +92,7 @@ async def generate_tests(request: dict):
         topic_title = request.get("topic_title", "")
         num_questions = request.get("num_questions", 5)
 
-        prompt = f"""Ты — опытный учитель математики для 4 класса.
+        prompt = f"""Ты — опытный учитель математики.
 
 Сгенерируй {num_questions} тестов ПО ТЕМЕ: "{topic_title}"
 
@@ -105,19 +103,13 @@ async def generate_tests(request: dict):
 Если тема "Периметр многоугольника":
 - "Чему равен периметр квадрата со стороной 5 см?"
 - "Найди периметр прямоугольника с длиной 8 см и шириной 3 см"
-- "Стороны треугольника равны 3 см, 4 см и 5 см. Чему равен его периметр?"
 
-Если тема "Площадь прямоугольника":
-- "Чему равна площадь прямоугольника с длиной 6 м и шириной 4 м?"
-- "Найди площадь квадрата со стороной 7 см"
+Если тема "Делимость натуральных чисел":
+- "Какое из чисел делится на 5 без остатка: 24, 35, 41?"
+- "Найди все делители числа 12"
 
-Если тема "Сложение и вычитание":
-- "Сколько будет 45 + 37?"
-- "Чему равно 100 - 48?"
-
-Если тема "Умножение и деление":
-- "Сколько будет 8 × 7?"
-- "Найди значение 56 ÷ 8"
+Если тема "Обыкновенные дроби":
+- "Какая дробь больше: 2/5 или 4/5?"
 
 Правила:
 1. Вопросы должны быть ТОЛЬКО по теме "{topic_title}"
@@ -172,36 +164,68 @@ async def submit_test(request: dict):
 @app.post("/chat")
 async def chat_with_ai(request: dict):
     try:
+        topic_id = request.get("topic_id")
         topic_title = request.get("topic_title", "")
-        question = request.get("question", "")
+        question = request.get("question", "").strip()
         explanation = request.get("explanation", "")
-        prompt = f"""
-Ты — терпеливый репетитор математики для 4 класса.
-Сейчас ребенок изучает тему: {topic_title}
 
-Контекст: {explanation[:500] if explanation else 'Нет'}
+        found_exercise = None
+
+        # 1. Поиск номера упражнения в вопросе ребенка (№5, задача 5, номер 5, упр 5)
+        if topic_id:
+            match = re.search(r'(?:№|номер|задач[аеи]|упражнени[еия]|упр\.?)\s*(\d+[а-б]?)', question, re.IGNORECASE)
+            if match:
+                ex_num = match.group(1)
+                try:
+                    res = supabase.table("exercises") \
+                        .select("*") \
+                        .eq("topic_id", topic_id) \
+                        .eq("exercise_number", ex_num) \
+                        .execute()
+                    if res.data:
+                        found_exercise = res.data[0]
+                        print(f"✅ Найдено упражнение в БД: №{ex_num}")
+                except Exception as ex_err:
+                    print(f"❌ Ошибка поиска упражнения: {ex_err}")
+
+        # 2. Формируем инструкцию для AI
+        if found_exercise:
+            system_prompt = f"""
+Ты — терпеливый, хвалящий и добрый репетитор математики для школьника.
+Ребенок просит помочь с упражнением №{found_exercise['exercise_number']} из учебника по теме "{topic_title}".
+Текст упражнения из учебника: "{found_exercise['task_text']}"
+
+ПРАВИЛА ОТВЕТА:
+1. Подтверди, что ты нашел эту задачу из учебника (назови номер)!
+2. НЕ давай сразу готовый ответ!
+3. Объясни шаг за шагом логику решения простым языком (используй примеры с конфетками, яблоками, пиццей или картами).
+4. Задай один легкий наводящий вопрос в конце, чтобы ребенок сам попробовал сделать следующий шаг.
+"""
+        else:
+            system_prompt = f"""
+Ты — терпеливый репетитор математики для школьников (1-5 класс).
+Сейчас ребенок изучает тему: {topic_title}
+Контекст темы: {explanation[:500] if explanation else 'Нет'}
 
 Ребенок спрашивает: "{question}"
 
-Ответь дружелюбно, коротко, понятно. Используй аналогии. Обращайся на "ты".
+Ответь дружелюбно, коротко, понятно. Используй наглядные примеры и аналогии. Обращайся на "ты".
 В конце спроси: "Теперь понятнее?"
 """
+
         response = client.chat.completions.create(
             model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": question}
+            ],
             temperature=0.6,
-            max_tokens=500
+            max_tokens=600
         )
         return {"answer": response.choices[0].message.content}
     except Exception as e:
         print(f"Chat error: {e}")
-        return {"answer": "Извини, ошибка. Попробуй еще раз!"}
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+        return {"answer": "Извини, произошла ошибка. Попробуй задать вопрос еще раз!"}
 
 
 # ========== ПРОГРЕСС УЧЕНИКА ==========
@@ -275,3 +299,8 @@ async def save_test_history(request: dict):
         print(f"Ошибка сохранения истории теста: {e}")
         return {"success": False}
 
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8000)
