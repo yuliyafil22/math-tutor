@@ -1,5 +1,7 @@
 import os
 import re
+import json
+from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -22,7 +24,7 @@ app.add_middleware(
 
 # Инициализация Supabase и OpenAI
 SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_KEY")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
@@ -45,24 +47,37 @@ SYSTEM_PROMPT = """
 4. Отвечай кратко, емко, разбивай сложные концепции на понятные логические шаги.
 """
 
+
 class ChatRequest(BaseModel):
     topic_id: int
     topic_title: str
     question: str
     explanation: str = ""
 
+
 @app.get("/")
 def read_root():
     return {"status": "ok", "message": "Math Tutor API is running"}
 
+
 @app.get("/topics")
 def get_topics(user_id: str = None):
     try:
-        result = supabase.table("topics").select("*").execute()
-        return result.data
+        result = supabase.table("topics").select("*").order("class").order("order_num").execute()
+        topics = []
+        for topic in result.data:
+            topics.append({
+                "id": topic["id"],
+                "class_num": topic["class"],
+                "title": topic["title"],
+                "description": topic.get("description", ""),
+                "order_num": topic["order_num"]
+            })
+        return topics
     except Exception as e:
         print(f"❌ Ошибка получения тем: {e}")
         return []
+
 
 @app.get("/topics/{topic_id}/exercises")
 async def get_topic_exercises(topic_id: int):
@@ -77,6 +92,7 @@ async def get_topic_exercises(topic_id: int):
     except Exception as e:
         print(f"❌ Ошибка получения упражнений: {e}")
         return []
+
 
 @app.post("/explain")
 async def explain_topic(request: dict):
@@ -95,6 +111,41 @@ async def explain_topic(request: dict):
     except Exception as e:
         print(f"❌ Ошибка в /explain: {e}")
         return {"explanation": "Не удалось сгенерировать объяснение темы."}
+
+
+@app.post("/generate-tests")
+async def generate_tests(request: dict):
+    """Генерация тестов по теме через OpenAI"""
+    try:
+        topic_title = request.get("topic_title", "")
+        num_questions = request.get("num_questions", 5)
+
+        prompt = f"""Ты — опытный учитель математики.
+Сгенерируй {num_questions} тестов ПО ТЕМЕ: "{topic_title}".
+Верни ТОЛЬКО JSON с вопросами по этой теме:
+{{
+    "questions": [
+        {{"type": "choice", "text": "вопрос по теме", "options": ["вариант1", "вариант2", "вариант3", "вариант4"], "correct": "правильный ответ"}},
+        {{"type": "number", "text": "вопрос по теме", "correct": "число"}}
+    ]
+}}"""
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": "Ты — учитель математики. Генерируй вопросы ТОЛЬКО по запрошенной теме."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.3
+        )
+        result_text = response.choices[0].message.content
+        json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
+        if json_match:
+            return json.loads(json_match.group())
+        return {"questions": []}
+    except Exception as e:
+        print(f"❌ Ошибка в /generate-tests: {e}")
+        return {"questions": []}
+
 
 @app.post("/chat")
 async def chat(request: ChatRequest):
@@ -147,6 +198,70 @@ async def chat(request: ChatRequest):
         print(f"❌ Ошибка в /chat: {e}")
         return {"answer": "Извини, произошла ошибка при обработке ответа."}
 
+
+# ========== ПРОГРЕСС УЧЕНИКА ==========
+@app.get("/get-progress")
+async def get_progress(student_name: str):
+    try:
+        result = supabase.table("student_progress") \
+            .select("topic_id, score, completed") \
+            .eq("student_name", student_name) \
+            .execute()
+        progress = {}
+        for row in result.data:
+            progress[row["topic_id"]] = {
+                "completed": row["completed"],
+                "score": row.get("score", 0)
+            }
+        return {"progress": progress}
+    except Exception as e:
+        print(f"Ошибка получения прогресса: {e}")
+        return {"progress": {}}
+
+
+@app.post("/save-progress")
+async def save_progress(request: dict):
+    try:
+        student_name = request.get("student_name")
+        topic_id = request.get("topic_id")
+        score = request.get("score", 80)
+        supabase.table("student_progress").upsert({
+            "student_name": student_name,
+            "topic_id": topic_id,
+            "completed": True,
+            "score": score,
+            "completed_at": datetime.now().isoformat()
+        }).execute()
+        return {"success": True}
+    except Exception as e:
+        print(f"Ошибка сохранения прогресса: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/save-test-history")
+async def save_test_history(request: dict):
+    try:
+        student_name = request.get("student_name")
+        topic_id = request.get("topic_id")
+        test_hash = request.get("test_hash")
+        score = request.get("score")
+        total_questions = request.get("total_questions")
+        answers = request.get("answers")
+        supabase.table("test_history").insert({
+            "student_name": student_name,
+            "topic_id": topic_id,
+            "test_hash": test_hash,
+            "score": score,
+            "total_questions": total_questions,
+            "answers": answers
+        }).execute()
+        return {"success": True}
+    except Exception as e:
+        print(f"Ошибка сохранения истории теста: {e}")
+        return {"success": False}
+
+
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000)
