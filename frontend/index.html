@@ -351,10 +351,11 @@
                             <button class="difficulty-btn" data-level="medium" onclick="setDifficulty('medium')">Средний</button>
                             <button class="difficulty-btn" data-level="hard" onclick="setDifficulty('hard')">Сложный</button>
                         </div>
+                        <button class="btn btn-secondary" onclick="speakCurrentExplanation()">🔊 Озвучить тему</button>
                         <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить</button>
                         <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Голос</button>
-                        <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">🔊 Остановить</button>
+                        <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">⏹️ Стоп голос</button>
                     </div>
                 </div>
             </div>
@@ -376,7 +377,6 @@
                     </div>
                 </div>
 
-                <!-- Контейнер для плашек с номерами задач -->
                 <div id="exercises-bar" class="exercises-bar" style="display: none;"></div>
 
                 <div class="chat-input">
@@ -439,13 +439,11 @@
             if (exBar) exBar.style.display = 'none';
         }
 
-        // ========== ЗАГРУЗКА ПРОГРЕССА ИЗ SUPABASE ==========
         async function loadStudentProgress() {
             try {
                 const response = await fetch(`${API_URL}/get-progress?student_name=${encodeURIComponent(currentStudent)}`);
                 const data = await response.json();
                 studentProgress = data.progress || {};
-                console.log('Прогресс загружен:', studentProgress);
             } catch (error) {
                 console.error('Ошибка загрузки прогресса:', error);
                 studentProgress = {};
@@ -464,7 +462,6 @@
                     })
                 });
                 studentProgress[topicId] = { completed: true, score: score };
-                console.log(`Прогресс сохранен для темы ${topicId}`);
             } catch (error) {
                 console.error('Ошибка сохранения прогресса:', error);
             }
@@ -493,7 +490,6 @@
             return studentProgress[topicId]?.completed === true;
         }
 
-        // ========== СЛОЖНОСТЬ ==========
         function setDifficulty(level) {
             currentDifficulty = level;
             document.querySelectorAll('.difficulty-btn').forEach(btn => {
@@ -503,7 +499,7 @@
                     btn.classList.remove('active');
                 }
             });
-            addMessage('bot', `Сложность изменена на ${level === 'medium' ? 'Средний' : 'Сложный'} уровень.`, true);
+            addMessage('bot', `Сложность изменена на ${level === 'medium' ? 'Средний' : 'Сложный'} уровень.`, false);
         }
 
         function getTestHash(topicId, questions) {
@@ -541,10 +537,6 @@
             normalized = normalized.replace(/\s/g, '');
             normalized = normalized.replace(/[.,;:]$/, '');
             normalized = normalized.toLowerCase();
-            if (normalized === 'a') return 'a';
-            if (normalized === 'b') return 'b';
-            if (normalized === 'c') return 'c';
-            if (normalized === 'd') return 'd';
             return normalized;
         }
 
@@ -560,8 +552,6 @@
             const userNum = parseFloat(normalizedUser);
             const correctNum = parseFloat(normalizedCorrect);
             if (!isNaN(userNum) && !isNaN(correctNum) && userNum === correctNum) return true;
-            if (normalizedUser.length === 1 && normalizedCorrect.length === 1 &&
-                normalizedUser.toUpperCase() === normalizedCorrect.toUpperCase()) return true;
             return false;
         }
 
@@ -588,20 +578,10 @@
             currentUtterance.rate = 0.85;
             currentUtterance.pitch = 1.1;
             currentUtterance.volume = 1;
-            const btn = document.getElementById('speech-control-btn');
-            if (btn) {
-                btn.innerHTML = '⏹️ Остановить';
-                btn.classList.remove('btn-primary');
-                btn.classList.add('btn-danger');
-                isSpeaking = true;
-            }
+
+            isSpeaking = true;
             currentUtterance.onend = function() {
-                if (btn) {
-                    btn.innerHTML = '🔊 Остановить';
-                    btn.classList.remove('btn-danger');
-                    btn.classList.add('btn-primary');
-                    isSpeaking = false;
-                }
+                isSpeaking = false;
                 currentUtterance = null;
             };
             const voices = speechSynthesis.getVoices();
@@ -610,40 +590,22 @@
             speechSynthesis.speak(currentUtterance);
         }
 
+        function speakCurrentExplanation() {
+            if (currentExplanation) {
+                speakText(currentExplanation);
+            }
+        }
+
         function stopSpeaking() {
-            if (currentUtterance) {
+            if (currentUtterance || speechSynthesis.speaking) {
                 speechSynthesis.cancel();
                 currentUtterance = null;
-                const btn = document.getElementById('speech-control-btn');
-                if (btn) {
-                    btn.innerHTML = '🔊 Остановить';
-                    btn.classList.remove('btn-danger');
-                    btn.classList.add('btn-primary');
-                }
                 isSpeaking = false;
             }
         }
 
         function toggleSpeech() {
-            const btn = document.getElementById('speech-control-btn');
-            if (isSpeaking) {
-                stopSpeaking();
-                isSpeaking = false;
-                btn.innerHTML = '🔊 Остановить';
-                btn.classList.remove('btn-danger');
-                btn.classList.add('btn-primary');
-            } else {
-                btn.innerHTML = '⏹️ Остановить';
-                btn.classList.remove('btn-primary');
-                btn.classList.add('btn-danger');
-                isSpeaking = true;
-                setTimeout(() => {
-                    if (!currentUtterance) {
-                        btn.innerHTML = '🔊 Остановить';
-                        isSpeaking = false;
-                    }
-                }, 500);
-            }
+            stopSpeaking();
         }
 
         function addMessage(sender, text, autoSpeak = false) {
@@ -659,11 +621,13 @@
             `;
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
-            const skipSpeak = text.includes('Генерирую тест') || text.includes('Давай попробуем') || text.includes('Поздравляю') || text.includes('РЕЗУЛЬТАТ ТЕСТА') || text.includes('Результат теста');
-            if (sender === 'bot' && autoSpeak && !skipSpeak) speakText(cleanText);
+
+            // Озвучка только если сработал явный вызов
+            if (sender === 'bot' && autoSpeak) speakText(cleanText);
         }
 
         function clearChat() {
+            stopSpeaking();
             const messagesDiv = document.getElementById('chat-messages');
             messagesDiv.innerHTML = `
                 <div class="message bot">
@@ -730,6 +694,7 @@
             }
         }
 
+        // ========== СОРТИРОВКА КЛАССОВ ОТ ОБРАТНОГО (5 -> 4 -> 3) ==========
         function renderTopics() {
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
@@ -741,7 +706,10 @@
                 topicsByClass[classNum].push(topic);
             });
 
-            for (let classNum of Object.keys(topicsByClass).sort((a,b) => a-b)) {
+            // Сортируем классы от большего к меньшему (b - a)
+            const sortedClasses = Object.keys(topicsByClass).sort((a,b) => Number(b) - Number(a));
+
+            for (let classNum of sortedClasses) {
                 const classTopics = topicsByClass[classNum];
                 const sortedTopics = classTopics.sort((a,b) => a.order_num - b.order_num);
 
@@ -751,9 +719,7 @@
 
                 sortedTopics.forEach(topic => {
                     const isCompleted = isTopicCompleted(topic.id);
-
-                    let statusClass = '';
-                    if (isCompleted) statusClass = 'completed';
+                    let statusClass = isCompleted ? 'completed' : '';
 
                     const div = document.createElement('div');
                     div.className = `topic-item ${statusClass}`;
@@ -779,7 +745,6 @@
             else sidebar.appendChild(statsDiv);
         }
 
-        // ========== ЗАГРУЗКА ПЛАШЕК С УПРАЖНЕНИЯМИ ==========
         async function loadTopicExercises(topicId) {
             const bar = document.getElementById('exercises-bar');
             if (!bar) return;
@@ -825,7 +790,6 @@
             panel.style.display = 'block';
             document.getElementById('current-topic-title').innerHTML = topic.title;
 
-            // Подгружаем кнопки упражнений для выбранной темы
             await loadTopicExercises(topic.id);
 
             try {
@@ -836,9 +800,11 @@
                 });
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
-                addMessage('bot', currentExplanation, true);
+
+                // Авто-озвучку отключили (передаем false)
+                addMessage('bot', currentExplanation, false);
             } catch (error) {
-                addMessage('bot', 'Не удалось загрузить объяснение темы.');
+                addMessage('bot', 'Не удалось загрузить объяснение темы.', false);
             }
         }
 
@@ -856,9 +822,9 @@
                     });
                     const data = await response.json();
                     const newExplanation = data.explanation || data;
-                    addMessage('bot', newExplanation, true);
+                    addMessage('bot', newExplanation, false);
                 } catch (error) {
-                    addMessage('bot', 'Не удалось сгенерировать новое объяснение.');
+                    addMessage('bot', 'Не удалось сгенерировать новое объяснение.', false);
                 }
             }
         }
@@ -875,17 +841,14 @@
         }
 
         async function startTest() {
-            if (isGeneratingTest) {
-                console.log('Тест уже генерируется, пропускаем');
-                return;
-            }
+            if (isGeneratingTest) return;
             isGeneratingTest = true;
             const startBtn = document.getElementById('start-test-btn');
             if (startBtn) {
                 startBtn.disabled = true;
                 startBtn.textContent = '⏳ Генерация...';
             }
-            addMessage('bot', `📝 Генерирую новый тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)...`);
+            addMessage('bot', `📝 Генерирую новый тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)...`, false);
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -900,15 +863,7 @@
                 });
                 const data = await response.json();
                 let tests = data.questions || [];
-                if (tests.length === 0 || !tests[0].text) {
-                    tests = generateFreshTests(currentTopic.title);
-                }
-                if (isTestUsed(currentTopic.id, tests)) {
-                    tests = shuffleArray(tests);
-                    if (isTestUsed(currentTopic.id, tests)) {
-                        tests = generateFreshTests(currentTopic.title);
-                    }
-                }
+
                 currentTests = tests.slice(0, 6);
                 markTestUsed(currentTopic.id, currentTests);
                 currentTests = currentTests.map(q => ({
@@ -917,7 +872,7 @@
                     correct: String(q.correct).trim()
                 }));
                 if (currentTests.length === 0) {
-                    addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
+                    addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.', false);
                     return;
                 }
                 testMode = true;
@@ -925,7 +880,7 @@
                 displayTest();
             } catch (error) {
                 console.error('Ошибка генерации теста:', error);
-                addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.');
+                addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.', false);
             } finally {
                 isGeneratingTest = false;
                 if (startBtn) {
@@ -933,43 +888,6 @@
                     startBtn.textContent = '📝 Пройти тест';
                 }
             }
-        }
-
-        function generateFreshTests(topicTitle) {
-            const topic = topicTitle.toLowerCase();
-            const isHard = currentDifficulty === 'hard';
-            const multiplier = isHard ? 2 : 1;
-            const templates = {
-                perimeter: [
-                    {type: "number", text: `Чему равен периметр квадрата со стороной ${5 * multiplier} см?`, correct: `${20 * multiplier}`},
-                    {type: "number", text: `Найди периметр прямоугольника с длиной ${8 * multiplier} см и шириной ${3 * multiplier} см`, correct: `${22 * multiplier}`},
-                    {type: "choice", text: `Периметр треугольника со сторонами ${3 * multiplier} см, ${4 * multiplier} см и ${5 * multiplier} см равен:`, options: [`${10 * multiplier} см`, `${11 * multiplier} см`, `${12 * multiplier} см`, `${13 * multiplier} см`], correct: `${12 * multiplier} см`},
-                    {type: "number", text: `Сторона квадрата равна ${7 * multiplier} м. Чему равен его периметр?`, correct: `${28 * multiplier}`},
-                    {type: "choice", text: `Прямоугольник имеет ширину ${4 * multiplier} м и длину ${9 * multiplier} м. Его периметр:`, options: [`${26 * multiplier} м`, `${28 * multiplier} м`, `${30 * multiplier} м`, `${32 * multiplier} м`], correct: `${26 * multiplier} м`},
-                    {type: "number", text: `Задача: Участок прямоугольной формы имеет длину ${12 * multiplier} м и ширину ${8 * multiplier} м. Какой длины забор нужен, чтобы огородить участок?`, correct: `${40 * multiplier}`}
-                ],
-                area: [
-                    {type: "number", text: `Чему равна площадь квадрата со стороной ${6 * multiplier} см?`, correct: `${36 * multiplier * multiplier}`},
-                    {type: "number", text: `Найди площадь прямоугольника с длиной ${9 * multiplier} м и шириной ${4 * multiplier} м`, correct: `${36 * multiplier * multiplier}`},
-                    {type: "choice", text: `Площадь прямоугольника ${5 * multiplier} см × ${8 * multiplier} см равна:`, options: [`${35 * multiplier * multiplier} см²`, `${40 * multiplier * multiplier} см²`, `${45 * multiplier * multiplier} см²`, `${50 * multiplier * multiplier} см²`], correct: `${40 * multiplier * multiplier} см²`},
-                    {type: "number", text: `Сторона квадрата равна ${10 * multiplier} м. Площадь квадрата?`, correct: `${100 * multiplier * multiplier}`},
-                    {type: "choice", text: `Прямоугольник ${12 * multiplier} см × ${3 * multiplier} см имеет площадь:`, options: [`${24 * multiplier * multiplier} см²`, `${36 * multiplier * multiplier} см²`, `${48 * multiplier * multiplier} см²`, `${60 * multiplier * multiplier} см²`], correct: `${36 * multiplier * multiplier} см²`},
-                    {type: "number", text: `Задача: Пол в комнате имеет форму прямоугольника длиной ${7 * multiplier} м и шириной ${5 * multiplier} м. Сколько квадратных метров составляет площадь пола?`, correct: `${35 * multiplier * multiplier}`}
-                ],
-                default: [
-                    {type: "choice", text: `${25 * multiplier} + ${37 * multiplier} = ?`, options: [`${52 * multiplier}`, `${62 * multiplier}`, `${72 * multiplier}`, `${42 * multiplier}`], correct: `${62 * multiplier}`},
-                    {type: "choice", text: `${123 * multiplier} + ${456 * multiplier} = ?`, options: [`${579 * multiplier}`, `${569 * multiplier}`, `${589 * multiplier}`, `${599 * multiplier}`], correct: `${579 * multiplier}`},
-                    {type: "number", text: `${100 * multiplier} - ${45 * multiplier} = ?`, correct: `${55 * multiplier}`},
-                    {type: "choice", text: `${8 * multiplier} × ${7 * multiplier} = ?`, options: [`${48 * multiplier}`, `${56 * multiplier}`, `${64 * multiplier}`, `${54 * multiplier}`], correct: `${56 * multiplier}`},
-                    {type: "number", text: `${15 * multiplier} - ${7 * multiplier} = ?`, correct: `${8 * multiplier}`},
-                    {type: "number", text: `Задача: В магазине было ${100 * multiplier} кг яблок. За день продали ${45 * multiplier} кг. Сколько кг яблок осталось?`, correct: `${55 * multiplier}`}
-                ]
-            };
-            let pool;
-            if (topic.includes('периметр')) pool = templates.perimeter;
-            else if (topic.includes('площадь')) pool = templates.area;
-            else pool = templates.default;
-            return shuffleArray(pool);
         }
 
         function closeTestPanel() {
@@ -982,15 +900,6 @@
             const area = document.getElementById('test-area');
             if (area) area.innerHTML = '';
             if (panel) panel.style.display = 'none';
-        }
-
-        function shuffleArray(array) {
-            const shuffled = [...array];
-            for (let i = shuffled.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-            }
-            return shuffled;
         }
 
         function displayTest() {
@@ -1035,7 +944,7 @@
                 }
             }
             if (!allAnswered) {
-                addMessage('bot', 'Пожалуйста, ответь на все вопросы!');
+                addMessage('bot', 'Пожалуйста, ответь на все вопросы!', false);
                 return;
             }
             userAnswers = newAnswers;
@@ -1064,10 +973,10 @@
                     ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${displayCorrectAnswer}</span>` : ''}</div></div>`;
             });
             resultsHtml += `</div>`;
-            addMessage('bot', resultsHtml);
+            addMessage('bot', resultsHtml, false);
 
             if (score >= 80) {
-                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!');
+                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!', false);
                 saveProgressToDB(currentTopic.id, score);
                 saveTestHistory(currentTopic.id, getTestHash(currentTopic.id, currentTests), score, currentTests.length, userAnswers);
                 renderTopics();
@@ -1075,7 +984,7 @@
                 testMode = false;
                 currentTests = [];
             } else {
-                addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.');
+                addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.', false);
                 setTimeout(() => startTest(), 2000);
             }
         }
@@ -1087,10 +996,10 @@
             addMessage('user', question);
             input.value = '';
             if (testMode) {
-                addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.');
+                addMessage('bot', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.', false);
                 return;
             }
-            addMessage('bot', '🤔 Думаю...');
+            addMessage('bot', '🤔 Думаю...', false);
             try {
                 const response = await fetch(`${API_URL}/chat`, {
                     method: 'POST',
@@ -1106,11 +1015,11 @@
                 const messagesDiv = document.getElementById('chat-messages');
                 if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
                 let answer = data.answer;
-                addMessage('bot', answer, true);
+                addMessage('bot', answer, false);
             } catch (error) {
                 const messagesDiv = document.getElementById('chat-messages');
                 if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
-                addMessage('bot', 'Ошибка соединения. Попробуй позже.');
+                addMessage('bot', 'Ошибка соединения. Попробуй позже.', false);
             }
         }
 
