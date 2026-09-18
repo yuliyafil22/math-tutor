@@ -351,11 +351,10 @@
                             <button class="difficulty-btn" data-level="medium" onclick="setDifficulty('medium')">Средний</button>
                             <button class="difficulty-btn" data-level="hard" onclick="setDifficulty('hard')">Сложный</button>
                         </div>
-                        <button class="btn btn-secondary" onclick="speakCurrentExplanation()">🔊 Озвучить тему</button>
+                        <button class="btn btn-secondary" id="speech-toggle-btn" onclick="toggleSpeech()">🔊 Включить голос</button>
                         <button class="btn btn-secondary" onclick="repeatExplanation()">🔄 Повторить</button>
                         <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Голос</button>
-                        <button class="btn btn-danger" id="speech-control-btn" onclick="toggleSpeech()">⏹️ Стоп голос</button>
                     </div>
                 </div>
             </div>
@@ -569,8 +568,23 @@
             return formatted;
         }
 
+        // ========== ГОЛОСОВОЙ ПЕРЕКЛЮЧАТЕЛЬ (ВКЛЮЧИТЬ / СТОП) ==========
+        function updateSpeechButton(active) {
+            const btn = document.getElementById('speech-toggle-btn');
+            if (!btn) return;
+            if (active) {
+                btn.innerHTML = '⏹️ Стоп голос';
+                btn.className = 'btn btn-danger';
+            } else {
+                btn.innerHTML = '🔊 Включить голос';
+                btn.className = 'btn btn-secondary';
+            }
+        }
+
         function speakText(text) {
-            if (currentUtterance) speechSynthesis.cancel();
+            if (currentUtterance || speechSynthesis.speaking) {
+                speechSynthesis.cancel();
+            }
             let speechText = textToSpeechFormat(text);
             speechText = speechText.replace(/[*_#]/g, '');
             currentUtterance = new SpeechSynthesisUtterance(speechText);
@@ -580,32 +594,39 @@
             currentUtterance.volume = 1;
 
             isSpeaking = true;
+            updateSpeechButton(true);
+
             currentUtterance.onend = function() {
                 isSpeaking = false;
                 currentUtterance = null;
+                updateSpeechButton(false);
             };
+
+            currentUtterance.onerror = function() {
+                isSpeaking = false;
+                currentUtterance = null;
+                updateSpeechButton(false);
+            };
+
             const voices = speechSynthesis.getVoices();
             const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
             if (russianVoice) currentUtterance.voice = russianVoice;
             speechSynthesis.speak(currentUtterance);
         }
 
-        function speakCurrentExplanation() {
-            if (currentExplanation) {
-                speakText(currentExplanation);
-            }
-        }
-
-        function stopSpeaking() {
-            if (currentUtterance || speechSynthesis.speaking) {
+        function toggleSpeech() {
+            if (isSpeaking || speechSynthesis.speaking) {
                 speechSynthesis.cancel();
                 currentUtterance = null;
                 isSpeaking = false;
+                updateSpeechButton(false);
+            } else {
+                if (currentExplanation) {
+                    speakText(currentExplanation);
+                } else {
+                    alert('Выбери тему, чтобы услышать объяснение!');
+                }
             }
-        }
-
-        function toggleSpeech() {
-            stopSpeaking();
         }
 
         function addMessage(sender, text, autoSpeak = false) {
@@ -621,13 +642,11 @@
             `;
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
-
-            // Озвучка только если сработал явный вызов
             if (sender === 'bot' && autoSpeak) speakText(cleanText);
         }
 
         function clearChat() {
-            stopSpeaking();
+            if (isSpeaking) toggleSpeech();
             const messagesDiv = document.getElementById('chat-messages');
             messagesDiv.innerHTML = `
                 <div class="message bot">
@@ -694,7 +713,6 @@
             }
         }
 
-        // ========== СОРТИРОВКА КЛАССОВ ОТ ОБРАТНОГО (5 -> 4 -> 3) ==========
         function renderTopics() {
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
@@ -706,7 +724,6 @@
                 topicsByClass[classNum].push(topic);
             });
 
-            // Сортируем классы от большего к меньшему (b - a)
             const sortedClasses = Object.keys(topicsByClass).sort((a,b) => Number(b) - Number(a));
 
             for (let classNum of sortedClasses) {
@@ -745,6 +762,7 @@
             else sidebar.appendChild(statsDiv);
         }
 
+        // ========== ИСПРАВЛЕННАЯ ЗАГРУЗКА УПРАЖНЕНИЙ И КЛИК ==========
         async function loadTopicExercises(topicId) {
             const bar = document.getElementById('exercises-bar');
             if (!bar) return;
@@ -758,7 +776,17 @@
                     bar.style.display = 'flex';
                     bar.innerHTML = '<span style="color: #aaa; font-size: 0.8rem; font-weight: 600; margin-right: 4px;">Задания учебника:</span>';
 
+                    // Фильтруем уникальные номера задач
+                    const uniqueExercises = [];
+                    const seenNumbers = new Set();
                     exercises.forEach(ex => {
+                        if (!seenNumbers.has(ex.exercise_number)) {
+                            seenNumbers.add(ex.exercise_number);
+                            uniqueExercises.push(ex);
+                        }
+                    });
+
+                    uniqueExercises.forEach(ex => {
                         const btn = document.createElement('button');
                         btn.className = 'exercise-badge-btn';
                         btn.textContent = `№${ex.exercise_number}`;
@@ -800,8 +828,6 @@
                 });
                 const data = await response.json();
                 currentExplanation = data.explanation || data;
-
-                // Авто-озвучку отключили (передаем false)
                 addMessage('bot', currentExplanation, false);
             } catch (error) {
                 addMessage('bot', 'Не удалось загрузить объяснение темы.', false);
@@ -810,7 +836,7 @@
 
         async function repeatExplanation() {
             if (currentTopic) {
-                addMessage('bot', '🔄 Генерирую новое объяснение темы...');
+                addMessage('bot', '🔄 Генерирую новое объяснение темы...', false);
                 try {
                     const response = await fetch(`${API_URL}/explain`, {
                         method: 'POST',
@@ -1005,7 +1031,7 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        topic_id: currentTopic?.id || 1,
+                        topic_id: currentTopic?.id || 102,
                         topic_title: currentTopic?.title || 'Математика',
                         question: question,
                         explanation: currentExplanation
