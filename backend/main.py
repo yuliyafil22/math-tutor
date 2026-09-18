@@ -162,31 +162,56 @@ async def submit_test(request: dict):
 
 
 @app.post("/chat")
-async def chat_with_ai(request: dict):
+@app.post("/chat")
+async def chat(request: ChatRequest):
     try:
-        topic_id = request.get("topic_id")
-        topic_title = request.get("topic_title", "")
-        question = request.get("question", "").strip()
-        explanation = request.get("explanation", "")
+        user_question = request.question
+        topic_id = request.topic_id
+        task_context = ""
 
-        found_exercise = None
+        # Улучшенный поиск номера задачи (ловит №181, № 181, номер 181, задача 181, 181)
+        match = re.search(r'(?:№|номер|задача)?\s*(\d+)', user_question, re.IGNORECASE)
 
-        # 1. Поиск номера упражнения в вопросе ребенка (№5, задача 5, номер 5, упр 5)
-        if topic_id:
-            match = re.search(r'(?:№|номер|задач[аеи]|упражнени[еия]|упр\.?)\s*(\d+[а-б]?)', question, re.IGNORECASE)
-            if match:
-                ex_num = match.group(1)
-                try:
-                    res = supabase.table("exercises") \
-                        .select("*") \
-                        .eq("topic_id", topic_id) \
-                        .eq("exercise_number", ex_num) \
-                        .execute()
-                    if res.data:
-                        found_exercise = res.data[0]
-                        print(f"✅ Найдено упражнение в БД: №{ex_num}")
-                except Exception as ex_err:
-                    print(f"❌ Ошибка поиска упражнения: {ex_err}")
+        if match:
+            ex_num = match.group(1)
+
+            # Поиск задачи в Supabase с привязкой к текущей теме
+            result = supabase.table("exercises") \
+                .select("task_text") \
+                .eq("topic_id", topic_id) \
+                .eq("exercise_number", ex_num) \
+                .execute()
+
+            # Если по этой теме не нашли, пробуем найти по номеру без привязки к topic_id
+            if not result.data:
+                result = supabase.table("exercises") \
+                    .select("task_text") \
+                    .eq("exercise_number", ex_num) \
+                    .execute()
+
+            if result.data:
+                task_text = result.data[0]['task_text']
+                task_context = f"\n\nУСЛОВИЕ ЗАДАЧИ №{ex_num} ИЗ УЧЕБНИКА:\n{task_text}\nОбъясни ученику, как решить именно эту задачу."
+                print(f"✅ Найдено условие задачи №{ex_num}: {task_text}")
+            else:
+                print(f"⚠️ Задача №{ex_num} не найдена в Supabase для topic_id={topic_id}")
+
+        # Формируем итоговый промпт для OpenAI
+        prompt = f"Тема: {request.topic_title}\nВопрос ученика: {user_question}{task_context}"
+
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt}
+            ]
+        )
+
+        return {"answer": response.choices[0].message.content}
+
+    except Exception as e:
+        print(f"❌ Ошибка в /chat: {e}")
+        return {"answer": "Извини, произошла ошибка при обработке ответа."}
 
         # 2. Формируем инструкцию для AI
         if found_exercise:
