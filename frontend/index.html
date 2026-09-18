@@ -177,7 +177,7 @@
             font-size: 0.7rem;
         }
         .speak-btn:hover { background: #667eea; }
-        .chat-input { display: flex; gap: 10px; margin-top: 15px; }
+        .chat-input { display: flex; gap: 10px; margin-top: 10px; }
         .chat-input input {
             flex: 1;
             padding: 12px;
@@ -196,6 +196,34 @@
             border: none;
             border-radius: 25px;
             cursor: pointer;
+        }
+        .exercises-bar {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-top: 10px;
+            padding: 10px 12px;
+            background: rgba(0,0,0,0.25);
+            border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .exercise-badge-btn {
+            background: #2b2d42;
+            color: #00ff9d;
+            border: 1px solid rgba(0, 255, 157, 0.3);
+            border-radius: 12px;
+            padding: 4px 12px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        .exercise-badge-btn:hover {
+            background: #667eea;
+            color: #fff;
+            border-color: #667eea;
+            transform: translateY(-1px);
         }
         .progress-stats {
             margin-bottom: 15px;
@@ -347,6 +375,10 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Контейнер для плашек с номерами задач -->
+                <div id="exercises-bar" class="exercises-bar" style="display: none;"></div>
+
                 <div class="chat-input">
                     <input type="text" id="question-input" placeholder="Задай вопрос по математике..." onkeypress="if(event.key==='Enter') askQuestion()">
                     <button onclick="askQuestion()">Отправить</button>
@@ -371,7 +403,7 @@
         let isSpeaking = false;
         let currentDifficulty = 'medium';
         let currentStudent = null;
-        let studentProgress = {}; // Храним прогресс из Supabase
+        let studentProgress = {};
 
         let usedTestHashes = JSON.parse(localStorage.getItem('usedTestHashes') || '{}');
 
@@ -403,6 +435,8 @@
                     </div>
                 </div>
             `;
+            const exBar = document.getElementById('exercises-bar');
+            if (exBar) exBar.style.display = 'none';
         }
 
         // ========== ЗАГРУЗКА ПРОГРЕССА ИЗ SUPABASE ==========
@@ -429,7 +463,6 @@
                         score: score
                     })
                 });
-                // Обновляем локальный прогресс
                 studentProgress[topicId] = { completed: true, score: score };
                 console.log(`Прогресс сохранен для темы ${topicId}`);
             } catch (error) {
@@ -746,6 +779,42 @@
             else sidebar.appendChild(statsDiv);
         }
 
+        // ========== ЗАГРУЗКА ПЛАШЕК С УПРАЖНЕНИЯМИ ==========
+        async function loadTopicExercises(topicId) {
+            const bar = document.getElementById('exercises-bar');
+            if (!bar) return;
+            bar.innerHTML = '';
+
+            try {
+                const response = await fetch(`${API_URL}/topics/${topicId}/exercises`);
+                const exercises = await response.json();
+
+                if (exercises && exercises.length > 0) {
+                    bar.style.display = 'flex';
+                    bar.innerHTML = '<span style="color: #aaa; font-size: 0.8rem; font-weight: 600; margin-right: 4px;">Задания учебника:</span>';
+
+                    exercises.forEach(ex => {
+                        const btn = document.createElement('button');
+                        btn.className = 'exercise-badge-btn';
+                        btn.textContent = `№${ex.exercise_number}`;
+                        btn.onclick = () => {
+                            const input = document.getElementById('question-input');
+                            if (input) {
+                                input.value = `Помоги решить №${ex.exercise_number}`;
+                                askQuestion();
+                            }
+                        };
+                        bar.appendChild(btn);
+                    });
+                } else {
+                    bar.style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки упражнений:', error);
+                bar.style.display = 'none';
+            }
+        }
+
         async function selectTopic(topic) {
             currentTopic = topic;
             testMode = false;
@@ -755,6 +824,10 @@
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
             document.getElementById('current-topic-title').innerHTML = topic.title;
+
+            // Подгружаем кнопки упражнений для выбранной темы
+            await loadTopicExercises(topic.id);
+
             try {
                 const response = await fetch(`${API_URL}/explain`, {
                     method: 'POST',
