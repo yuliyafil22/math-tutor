@@ -1385,6 +1385,53 @@
             return true;
         }
 
+        // Answer input formats: pure rules shared by typing, paste and submission.
+        function answerInputSpec(question) {
+            const key = String(question.correct ?? '').trim();
+            let format;
+            if (/^[<>≤≥=≠+−*/×÷():.,%°²³√∞π\s-]+$/u.test(key)) format = 'symbols';
+            else if (/^[+-]?\d+$/.test(key)) format = 'integer';
+            else if (/^[+-]?(?:\d+[.,]\d+|[.,]\d+)$/.test(key)) format = 'decimal';
+            else if (/^[+-]?\d+\s*\/\s*\d+$/.test(key)) format = 'fraction';
+            else if (/^[\p{L}\s]+$/u.test(key)) format = 'letters';
+            else if (/^[\p{L}\p{N}\s]+$/u.test(key)) format = 'alphanumeric';
+            else if (!/[\p{L}\p{N}]/u.test(key)) format = 'symbols';
+            else format = 'expression';
+            const labels = {integer:'Введи целое число',decimal:'Введи десятичное число',fraction:'Введи дробь, например 3/4',letters:'Введи ответ буквами',alphanumeric:'Введи буквы и цифры',symbols:'Введи математический знак',expression:'Введи математическое выражение'};
+            return {format,label:labels[format],mode:/^[+-]/.test(key) ? 'text' : format === 'integer' ? 'numeric' : format === 'decimal' ? 'decimal' : 'text'};
+        }
+
+        function validAnswerInput(question, value, partial = false) {
+            if (value.length > 100) return false;
+            if (partial && value === '') return true;
+            const format = answerInputSpec(question).format;
+            if (format === 'integer') return (partial ? /^[+-]?\d*$/ : /^[+-]?\d+$/).test(value);
+            if (format === 'decimal') return (partial ? /^[+-]?\d*(?:[.,]\d*)?$/ : /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/).test(value);
+            if (format === 'fraction') return (partial ? /^[+-]?\d*(?:\s*\/\s*\d*)?$/ : /^[+-]?\d+\s*\/\s*\d+$/).test(value) && (partial || Number(value.split('/')[1]) !== 0);
+            if (!value.trim() && !partial) return false;
+            if (format === 'letters') return /^[\p{L}\s]*$/u.test(value);
+            if (format === 'alphanumeric') return /^[\p{L}\p{N}\s]*$/u.test(value);
+            const symbols = /^[<>≤≥=≠+−*/×÷():.,%°²³√∞π\s-]*$/u;
+            if (format === 'symbols') return symbols.test(value);
+            return /^[\p{L}\p{N}<>≤≥=≠+−*/×÷():.,%°²³√∞π\s-]*$/u.test(value);
+        }
+
+        function bindAnswerInput(input, question) {
+            let previous = input.value || '';
+            input.addEventListener('focus', () => { if (validAnswerInput(question,input.value,true)) previous=input.value; });
+            const check = event => {
+                if (event.isComposing) return;
+                if (validAnswerInput(question,input.value,true)) previous=input.value;
+                else {
+                    input.value=previous;
+                    input.setSelectionRange?.(previous.length,previous.length);
+                }
+            };
+            input.addEventListener('input', check);
+            input.addEventListener('compositionend', check);
+        }
+        // End answer input formats.
+
         function displayTest() {
             if (typeof testBelongsToCurrentTopic === 'function' && !testBelongsToCurrentTopic()) { resetActiveTest(); return; }
             syncDifficultyButtons();
@@ -1401,12 +1448,16 @@
                         testHtml += `<label class="test-option"><input type="radio" name="q${idx}" value="${escapeHtml(opt)}">${letter}. ${escapeHtml(opt)}</label>`;
                     });
                 } else {
-                    testHtml += `<input type="text" inputmode="decimal" autocomplete="off" id="answer-${idx}" class="test-number-input" aria-label="Ответ на вопрос ${idx + 1}: введи число" placeholder="Введи число">`;
+                    testHtml += `<input type="text" inputmode="${answerInputSpec(q).mode}" maxlength="100" autocomplete="off" id="answer-${idx}" class="test-number-input" aria-label="Ответ на вопрос ${idx + 1}: ${answerInputSpec(q).label}" placeholder="${answerInputSpec(q).label}">`;
                 }
                 testHtml += `</div></div>`;
             });
             testHtml += `<button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button></div>`;
             if (area) area.innerHTML = testHtml;
+            currentTests.forEach((question,i) => {
+                const input = document.getElementById(`answer-${i}`);
+                if (!question.options && input) bindAnswerInput(input,question);
+            });
             if (panel) {
                 document.getElementById('chat-messages').appendChild(panel);
                 panel.style.display = 'block';
@@ -1431,8 +1482,8 @@
                     const input = document.getElementById(`answer-${i}`);
                     if (input && input.value.trim()) {
                         const value = input.value.trim();
-                        if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) || !Number.isFinite(Number(value.replace(',', '.')))) {
-                            addMessage('system', `В вопросе ${i + 1} введи число без букв.`, false);
+                        if (!validAnswerInput(question,value)) {
+                            addMessage('system', `Вопрос ${i + 1}: ${answerInputSpec(question).label.toLowerCase()}.`, false);
                             input.focus?.();
                             return;
                         }
