@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / 'backend'))
 from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
 from number_lines import prepare_number_lines
 from checked_stories import replace_ai_story
+from control_variants import control_test
 from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 
@@ -31,7 +32,7 @@ class GenerationTests(unittest.TestCase):
         tree = ast.parse((ROOT / 'backend/main.py').read_text(encoding='utf-8'))
         fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'generate_tests')
         fn.decorator_list = []
-        namespace = dict(prepare_number_lines=prepare_number_lines,replace_ai_story=replace_ai_story,json=json, re=re, HTTPException=HTTPException,
+        namespace = dict(control_test=control_test,prepare_number_lines=prepare_number_lines,replace_ai_story=replace_ai_story,json=json, re=re, HTTPException=HTTPException,
             arithmetic_test=arithmetic_test, notation_test=notation_test, comparison_test=comparison_test, ensure_new=ensure_new, previous_questions=previous_questions, shuffle_test=shuffle_test, variation_prompt=variation_prompt,
             difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions, validate_problem_mix=validate_problem_mix, validate_local_currency=validate_local_currency,
             client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate))))
@@ -120,7 +121,7 @@ class GenerationTests(unittest.TestCase):
         self.assertTrue(all(q['task_kind']=='exercise' for q in result['questions'][:8]))
         self.assertTrue(all(q['task_kind']=='word_problem' for q in result['questions'][8:]))
         self.assertEqual({q['source_topic_id'] for q in result['questions']},{t['id'] for t in members})
-        self.assertEqual(len(self.calls),2)
+        self.assertEqual(len(self.calls),0)
 
     def test_arithmetic_retake_is_available_without_model(self):
         history=[]

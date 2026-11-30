@@ -15,6 +15,7 @@ try:
     from .family import AuthGateway, create_family_router
     from .safe_ai import create_ai_router
     from .lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
+    from .control_variants import control_test
     from .test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 except ImportError:
     from number_lines import prepare_number_lines
@@ -22,6 +23,7 @@ except ImportError:
     from family import AuthGateway, create_family_router
     from safe_ai import create_ai_router
     from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
+    from control_variants import control_test
     from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 load_dotenv()
@@ -198,17 +200,7 @@ async def generate_tests(request: dict):
         topic_title = request.get("topic_title", "")
         members=request.get('assessment_topics')
         if members:
-            # Ten slots ensure every prerequisite topic is represented at least once.
-            slots=(members*10)[:10]
-            questions=[]
-            for offset in (0,5):
-                batch=await generate_tests({'topic_title':topic_title,'grade':5,'difficulty':difficulty,
-                    'previous_questions':(previous+[q['text'] for q in questions])[-50:],
-                    'coverage_topics':slots[offset:offset+5]})
-                questions.extend(batch['questions'])
-            validate_problem_mix(questions,expected=2)
-            questions.sort(key=lambda q:q.get('task_kind')=='word_problem')
-            return {'questions':questions,'difficulty':difficulty}
+            return {'questions':control_test(members,difficulty,previous),'difficulty':difficulty}
         coverage=request.get('coverage_topics')
         num_questions = 5  # Fixed topic check, regardless of old client request count.
         if ' '.join(topic_title.lower().split()) == 'арифметика с натуральными числами' and request.get('grade',5)==5:
