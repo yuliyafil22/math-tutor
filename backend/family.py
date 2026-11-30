@@ -1,0 +1,203 @@
+"""Adult authentication and child-scoped data. No environment loading at import."""
+from typing import Literal
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field, SecretStr, validator
+
+
+class Credentials(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: SecretStr
+
+    @validator("email")
+    def valid_email(cls, value):
+        value = value.strip().lower()
+        if value.count("@") != 1 or any(c.isspace() for c in value):
+            raise ValueError("Введите корректный email")
+        local, domain = value.split("@")
+        if not local or "." not in domain or domain.startswith("."):
+            raise ValueError("Введите корректный email")
+        return value
+
+    @validator("password")
+    def valid_password(cls, value):
+        if not 8 <= len(value.get_secret_value()) <= 128:
+            raise ValueError("Пароль: от 8 до 128 символов")
+        return value
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: SecretStr
+
+
+class ChildCreate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=40)
+    avatar: Literal["panda", "fox", "cat", "rocket"] = "panda"
+
+    @validator("display_name")
+    def strip_name(cls, value):
+        value = value.strip()
+        if not value or any(ord(c) < 32 for c in value):
+            raise ValueError("Укажите имя или псевдоним")
+        return value
+
+
+class ProgressSave(BaseModel):
+    student_id: UUID
+    topic_id: int = Field(gt=0)
+    score: int = Field(ge=80, le=100)
+
+
+class HistorySave(BaseModel):
+    student_id: UUID
+    topic_id: int = Field(gt=0)
+    test_hash: str = Field(min_length=1, max_length=500)
+    score: int = Field(ge=0, le=100)
+    total_questions: int = Field(ge=1, le=20)
+    answers: list[dict] = Field(max_items=20)
+
+    @validator("answers")
+    def bounded_answers(cls, value):
+        import json
+        if len(json.dumps(value, ensure_ascii=False)) > 50000:
+            raise ValueError("Слишком большой результат теста")
+        return value
+
+
+class AuthGateway:
+    """Isolated REST calls: never sign in on the shared service-role DB client."""
+
+    def __init__(self, url, public_key):
+        self.url = (url or "").rstrip("/")
+        self.public_key = public_key
+
+    def request(self, method, path, payload=None, token=None):
+        if not self.url or not self.public_key:
+            raise HTTPException(503, "Авторизация ещё не настроена")
+        headers = {"apikey": self.public_key}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            with httpx.Client(timeout=15) as client:
+                response = client.request(
+                    method, f"{self.url}/auth/v1/{path}",
+                    headers=headers, json=payload,
+                )
+        except httpx.RequestError:
+            raise HTTPException(503, "Сервис входа временно недоступен") from None
+        if response.status_code >= 400:
+            if response.status_code == 429:
+                raise HTTPException(429, "Слишком много попыток. Попробуйте позже")
+            if response.status_code >= 500:
+                raise HTTPException(503, "Сервис входа временно недоступен")
+            # Never forward provider payloads, credentials or account-existence details.
+            raise HTTPException(401, "Не удалось выполнить вход. Проверьте данные и подтверждение email")
+        return response.json() if response.content else {}
+
+
+def session_response(data):
+    if not data.get("access_token"):
+        return {"confirmation_required": True,
+                "message": "Проверьте почту, подтвердите email, затем войдите"}
+    return {key: data[key] for key in
+            ("access_token", "refresh_token", "expires_in", "token_type") if key in data}
+
+
+def create_family_router(db, auth):
+    router = APIRouter()
+    bearer = HTTPBearer(auto_error=False)
+
+    def adult(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+        if not credentials or credentials.scheme.lower() != "bearer":
+            raise HTTPException(401, "Войдите в аккаунт взрослого")
+        user = auth.request("GET", "user", token=credentials.credentials)
+        try:
+            return str(UUID(user["id"]))
+        except (KeyError, ValueError, TypeError):
+            raise HTTPException(401, "Войдите заново") from None
+
+    def execute(query):
+        try:
+            return query.execute().data or []
+        except Exception:
+            raise HTTPException(503, "Не удалось обратиться к данным. Попробуйте позже") from None
+
+    def owned_child(student_id, owner_id):
+        rows = execute(db.table("tutor_profiles").select("id")
+                       .eq("id", str(student_id)).eq("owner_id", owner_id))
+        if not rows:
+            raise HTTPException(404, "Профиль не найден")
+
+    @router.post("/auth/register")
+    def register(request: Credentials):
+        return session_response(auth.request("POST", "signup", {
+            "email": request.email, "password": request.password.get_secret_value(),
+        }))
+
+    @router.post("/auth/login")
+    def login(request: Credentials):
+        return session_response(auth.request("POST", "token?grant_type=password", {
+            "email": request.email, "password": request.password.get_secret_value(),
+        }))
+
+    @router.post("/auth/refresh")
+    def refresh(request: RefreshRequest):
+        return session_response(auth.request("POST", "token?grant_type=refresh_token", {
+            "refresh_token": request.refresh_token.get_secret_value(),
+        }))
+
+    @router.post("/auth/logout")
+    def logout(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+        if not credentials:
+            raise HTTPException(401, "Войдите в аккаунт взрослого")
+        auth.request("POST", "logout?scope=local", token=credentials.credentials)
+        return {"success": True}
+
+    @router.get("/profiles")
+    def profiles(owner_id: str = Depends(adult)):
+        return {"profiles": execute(db.table("tutor_profiles")
+                .select("id, display_name, avatar, grade")
+                .eq("owner_id", owner_id).order("created_at"))}
+
+    @router.post("/profiles", status_code=201)
+    def create_profile(request: ChildCreate, owner_id: str = Depends(adult)):
+        rows = execute(db.table("tutor_profiles").insert({
+            "owner_id": owner_id, "display_name": request.display_name,
+            "avatar": request.avatar, "grade": 5,
+        }))
+        if not rows:
+            raise HTTPException(503, "Не удалось создать профиль")
+        return {"profile": {key: rows[0][key] for key in
+                            ("id", "display_name", "avatar", "grade")}}
+
+    @router.get("/get-progress")
+    def get_progress(student_id: UUID, owner_id: str = Depends(adult)):
+        owned_child(student_id, owner_id)
+        rows = execute(db.table("student_progress").select("topic_id, score, completed")
+                       .eq("student_id", str(student_id)))
+        return {"progress": {row["topic_id"]: {
+            "score": row["score"], "completed": row["completed"],
+        } for row in rows}}
+
+    @router.post("/save-progress")
+    def save_progress(request: ProgressSave, owner_id: str = Depends(adult)):
+        owned_child(request.student_id, owner_id)
+        # RPC preserves the best score and handles concurrent saves atomically.
+        rows = execute(db.rpc("tutor_save_progress", {
+            "p_owner_id": owner_id, "p_student_id": str(request.student_id),
+            "p_topic_id": request.topic_id, "p_score": request.score,
+        }))
+        return {"success": True, "score": rows[0]["score"] if rows else request.score}
+
+    @router.post("/save-test-history")
+    def save_history(request: HistorySave, owner_id: str = Depends(adult)):
+        owned_child(request.student_id, owner_id)
+        execute(db.table("tutor_test_history").insert({
+            **request.dict(exclude={"student_id"}), "student_id": str(request.student_id),
+        }))
+        return {"success": True}
+
+    return router

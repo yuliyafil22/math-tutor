@@ -1,0 +1,248 @@
+/* Family session is tab-scoped. Passwords are never stored. */
+let familySession = null;
+let familyEpoch = 0;
+let familyRefresh = null;
+const FAMILY_SESSION_KEY = 'mathTutor.adultSession.v1';
+const FAMILY_AVATARS = { panda: '🐼', fox: '🦊', cat: '🐱', rocket: '🚀' };
+
+function familyMessage(text) {
+    document.getElementById('family-message').textContent = text;
+}
+
+function setFamilySession(session) {
+    familySession = session;
+    try {
+        if (session) sessionStorage.setItem(FAMILY_SESSION_KEY, JSON.stringify(session));
+        else sessionStorage.removeItem(FAMILY_SESSION_KEY);
+    } catch (_) { /* In-memory login still works with disabled browser storage. */ }
+}
+
+async function familyRequest(path, { method = 'GET', body, authenticated = true } = {}) {
+    const epoch = familyEpoch;
+    const send = async () => {
+        const headers = { 'Content-Type': 'application/json' };
+        if (authenticated) {
+            if (!familySession) throw new Error('Войдите в аккаунт взрослого');
+            headers.Authorization = `Bearer ${familySession.access_token}`;
+        }
+        return fetch(`${API_URL}${path}`, {
+            method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+            cache: 'no-store',
+        });
+    };
+    let response = await send();
+    if (response.status === 401 && authenticated && familySession?.refresh_token) {
+        if (!familyRefresh) {
+            familyRefresh = (async () => {
+                const session = await familyRequest('/auth/refresh', {
+                    method: 'POST', authenticated: false,
+                    body: { refresh_token: familySession.refresh_token },
+                });
+                if (epoch !== familyEpoch) throw new Error('Аккаунт изменился');
+                setFamilySession(session);
+            })().finally(() => { familyRefresh = null; });
+        }
+        try { await familyRefresh; }
+        catch (error) {
+            if (epoch === familyEpoch) {
+                familyEpoch++;
+                resetStudent();
+                setFamilySession(null);
+                showFamilyScreen(false);
+            }
+            throw error;
+        }
+        response = await send();
+    }
+    if (epoch !== familyEpoch) throw new Error('Аккаунт изменился');
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось выполнить запрос. Проверьте введённые данные');
+    }
+    return data;
+}
+
+function showFamilyScreen(signedIn) {
+    document.getElementById('login-overlay').style.display = 'flex';
+    document.getElementById('main-app').style.display = 'none';
+    document.getElementById('adult-form').hidden = signedIn;
+    document.getElementById('children-screen').hidden = !signedIn;
+}
+
+async function adultLogin(register = false) {
+    const form = document.getElementById('adult-form');
+    if (!form.reportValidity()) return;
+    const buttons = form.querySelectorAll('button');
+    buttons.forEach(button => { button.disabled = true; });
+    familyMessage(register ? 'Создаём аккаунт…' : 'Входим…');
+    try {
+        const data = await familyRequest(register ? '/auth/register' : '/auth/login', {
+            method: 'POST', authenticated: false,
+            body: {
+                email: document.getElementById('adult-email').value.trim(),
+                password: document.getElementById('adult-password').value,
+            },
+        });
+        document.getElementById('adult-password').value = '';
+        if (data.confirmation_required) {
+            familyMessage(data.message);
+            return;
+        }
+        familyEpoch++;
+        setFamilySession(data);
+        showFamilyScreen(true);
+        await loadChildren();
+    } catch (error) { familyMessage(error.message); }
+    finally { buttons.forEach(button => { button.disabled = false; }); }
+}
+
+async function loadChildren() {
+    const data = await familyRequest('/profiles');
+    const list = document.getElementById('children-list');
+    list.replaceChildren();
+    data.profiles.forEach(child => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        // Text only: identical names are allowed; ID is the actual identity.
+        button.textContent = `${FAMILY_AVATARS[child.avatar] || '🐼'} ${child.display_name} · 5 класс · ${child.id.slice(0, 8)}`;
+        button.onclick = () => selectChild(child);
+        list.appendChild(button);
+    });
+    familyMessage(data.profiles.length ? 'Выберите, кто будет заниматься' : 'Добавьте первого ученика');
+}
+
+async function createChild(event) {
+    event.preventDefault();
+    const form = document.getElementById('child-form');
+    if (!form.reportValidity()) return;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+        await familyRequest('/profiles', { method: 'POST', body: {
+            display_name: document.getElementById('child-name').value.trim(),
+            avatar: document.getElementById('child-avatar').value,
+        }});
+        form.reset();
+        await loadChildren();
+    } catch (error) { familyMessage(error.message); }
+    finally { button.disabled = false; }
+}
+
+function confirmLeaveStudent() {
+    return !(testMode || isGeneratingTest || isSavingResult) ||
+        window.confirm('Тест или сохранение ещё не завершены. Сменить профиль и закрыть текущее занятие?');
+}
+
+function resetStudent() {
+    studentEpoch++;
+    currentStudent = null;
+    currentTopic = null;
+    currentExplanation = '';
+    currentTests = [];
+    userAnswers = [];
+    studentProgress = {};
+    topics = [];
+    testMode = false;
+    isGeneratingTest = false;
+    isSavingResult = false;
+    if (recognition) { try { recognition.abort(); } catch (_) {} }
+    if (speechSynthesis) speechSynthesis.cancel();
+    currentUtterance = null;
+    isSpeaking = false;
+    isListening = false;
+    document.getElementById('sticky-panel').style.display = 'none';
+    document.getElementById('test-panel').style.display = 'none';
+    document.getElementById('exercises-bar').style.display = 'none';
+    document.getElementById('exercises-bar').replaceChildren();
+    document.getElementById('test-area').replaceChildren();
+    document.getElementById('topics-list').replaceChildren();
+    document.getElementById('chat-messages').replaceChildren();
+    document.getElementById('question-input').value = '';
+    document.getElementById('current-topic-title').textContent = 'Выберите тему';
+    const start = document.getElementById('start-test-btn');
+    start.disabled = false;
+    start.textContent = '📝 Пройти тест';
+    document.getElementById('voice-input-btn').classList.remove('voice-active');
+    document.getElementById('voice-input-btn').textContent = '🎤 Голос';
+    updateSpeechButton(false);
+    document.querySelector('.progress-stats')?.remove();
+}
+
+async function selectChild(child) {
+    resetStudent();
+    const epoch = studentEpoch;
+    currentStudent = child;
+    document.getElementById('user-name-display').textContent =
+        `Сейчас занимается: ${FAMILY_AVATARS[child.avatar] || '🐼'} ${child.display_name}`;
+    familyMessage('Загружаем прогресс…');
+    try {
+        await loadStudentProgress();
+        if (epoch !== studentEpoch) return;
+        await loadTopics();
+        if (epoch !== studentEpoch) return;
+        document.getElementById('login-overlay').style.display = 'none';
+        document.getElementById('main-app').style.display = 'flex';
+        addMessage('bot', 'Выбери тему слева, чтобы продолжить занятия.');
+    } catch (error) {
+        if (epoch === studentEpoch) familyMessage(error.message);
+    }
+}
+
+async function switchChild() {
+    if (!confirmLeaveStudent()) return;
+    resetStudent();
+    showFamilyScreen(true);
+    try { await loadChildren(); }
+    catch (error) { familyMessage(error.message); }
+}
+
+async function logout() {
+    if (!confirmLeaveStudent()) return;
+    let message = 'Вы вышли из аккаунта';
+    try { if (familySession) await familyRequest('/auth/logout', {method: 'POST'}); }
+    catch (_) { message = 'Сессия на этом устройстве очищена. Сервер не подтвердил выход'; }
+    familyEpoch++;
+    resetStudent();
+    setFamilySession(null);
+    document.getElementById('adult-password').value = '';
+    showFamilyScreen(false);
+    familyMessage(message);
+}
+
+async function loadStudentProgress() {
+    const child = currentStudent;
+    const epoch = studentEpoch;
+    const data = await familyRequest(`/get-progress?student_id=${encodeURIComponent(child.id)}`);
+    if (epoch !== studentEpoch) return;
+    studentProgress = data.progress;
+}
+
+async function saveProgressToDB(topicId, score, child, epoch) {
+    const data = await familyRequest('/save-progress', {method: 'POST', body: {
+        student_id: child.id, topic_id: topicId, score,
+    }});
+    if (!data.success) throw new Error('Прогресс не сохранён');
+    if (epoch === studentEpoch) {
+        studentProgress[topicId] = {completed: true, score: data.score};
+        renderTopics();
+        updateStats();
+    }
+}
+
+async function saveTestHistory(topicId, testHash, score, totalQuestions, answers, child) {
+    const data = await familyRequest('/save-test-history', {method: 'POST', body: {
+        student_id: child.id, topic_id: topicId, test_hash: testHash,
+        score, total_questions: totalQuestions, answers,
+    }});
+    if (!data.success) throw new Error('История не сохранена');
+}
+
+async function initFamily() {
+    try {
+        const stored = JSON.parse(sessionStorage.getItem(FAMILY_SESSION_KEY) || 'null');
+        if (stored?.access_token && stored?.refresh_token) familySession = stored;
+        showFamilyScreen(Boolean(familySession));
+        if (familySession) await loadChildren();
+    } catch (error) { familyMessage(error.message || 'Войдите в аккаунт взрослого'); }
+}
+initFamily();

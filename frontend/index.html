@@ -346,14 +346,52 @@
             cursor: pointer;
             font-size: 1rem;
         }
+
+        .login-card { width: min(460px, 95vw); max-height: 90vh; overflow-y: auto; color: #f3f4f6; }
+        .login-card label { display: block; text-align: left; margin: 12px 0 6px; }
+        .login-card input { margin-bottom: 10px; }
+        .login-card button { margin: 6px 0; }
+        .login-card select { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 12px; }
+        .login-card .family-secondary { background: #36415e; }
+        .login-card button:disabled { opacity: .6; cursor: wait; }
+        .family-intro { margin: 12px 0; font-size: .9rem; line-height: 1.5; }
+        #family-message { margin-top: 16px; line-height: 1.5; }
+        #child-form { margin-top: 20px; border-top: 1px solid #64748b; }
+        .topic-title { color: #f3f4f6; }
+        .user-info { flex-wrap: wrap; gap: 8px; }
     </style>
 </head>
 <body>
     <div id="login-overlay" class="login-overlay">
         <div class="login-card">
             <h2>🐼 Math Tutor</h2>
-            <input type="text" id="student-name" placeholder="Введи своё имя" maxlength="20">
-            <button onclick="login()">Начать обучение</button>
+            <p class="family-intro">Аккаунт взрослого → выбор ребёнка → занятия</p>
+            <form id="adult-form" onsubmit="event.preventDefault(); adultLogin(false)">
+                <label for="adult-email">Email взрослого</label>
+                <input type="email" id="adult-email" autocomplete="username" required maxlength="254">
+                <label for="adult-password">Пароль взрослого</label>
+                <input type="password" id="adult-password" autocomplete="current-password" required minlength="8" maxlength="128">
+                <button type="submit">Войти</button>
+                <button type="button" class="family-secondary" onclick="adultLogin(true)">Создать аккаунт взрослого</button>
+                <p class="family-intro">При регистрации может потребоваться подтверждение email. Пароль — от 8 символов.</p>
+            </form>
+            <section id="children-screen" hidden>
+                <h3>Кто будет заниматься?</h3>
+                <div id="children-list"></div>
+                <button type="button" class="family-secondary" onclick="loadChildren().catch(e => familyMessage(e.message))">Обновить список</button>
+                <form id="child-form" onsubmit="createChild(event)">
+                    <label for="child-name">Имя или псевдоним ребёнка</label>
+                    <input id="child-name" required maxlength="40" autocomplete="off">
+                    <label for="child-avatar">Аватар</label>
+                    <select id="child-avatar">
+                        <option value="panda">🐼 Панда</option><option value="fox">🦊 Лиса</option>
+                        <option value="cat">🐱 Кот</option><option value="rocket">🚀 Ракета</option>
+                    </select>
+                    <button type="submit">Добавить ученика · 5 класс</button>
+                </form>
+                <button type="button" class="family-secondary" onclick="logout()">Выйти из аккаунта взрослого</button>
+            </section>
+            <p id="family-message" role="status" aria-live="polite"></p>
         </div>
     </div>
 
@@ -361,7 +399,8 @@
         <div class="sidebar">
             <div class="user-info">
                 <span class="user-name" id="user-name-display"></span>
-                <button class="logout-btn" onclick="logout()">🚪 Выйти</button>
+                <button class="logout-btn" onclick="switchChild()">Сменить ученика</button>
+                <button class="logout-btn" onclick="logout()">Выйти</button>
             </div>
             <h2>📚 Темы для изучения</h2>
             <div id="topics-list"></div>
@@ -428,88 +467,11 @@
         let isSpeaking = false;
         let currentDifficulty = 'medium';
         let currentStudent = null;
+        let studentEpoch = 0;
+        let isSavingResult = false;
         let studentProgress = {};
 
         let usedTestHashes = JSON.parse(localStorage.getItem('usedTestHashes') || '{}');
-
-        // ========== ЛОГИН ==========
-        async function login() {
-            const name = document.getElementById('student-name').value.trim();
-            if (!name) {
-                alert('Пожалуйста, введи своё имя');
-                return;
-            }
-            currentStudent = name;
-            document.getElementById('user-name-display').innerText = currentStudent;
-            document.getElementById('login-overlay').style.display = 'none';
-            document.getElementById('main-app').style.display = 'flex';
-
-            await loadStudentProgress();
-            await loadTopics();
-        }
-
-        function logout() {
-            currentStudent = null;
-            studentProgress = {};
-            document.getElementById('login-overlay').style.display = 'flex';
-            document.getElementById('main-app').style.display = 'none';
-            document.getElementById('chat-messages').innerHTML = `
-                <div class="message bot">
-                    <div class="message-content">
-                        Привет! Я твой AI-репетитор по математике. Выбери тему слева, и я помогу тебе её освоить!
-                    </div>
-                </div>
-            `;
-            const exBar = document.getElementById('exercises-bar');
-            if (exBar) exBar.style.display = 'none';
-        }
-
-        async function loadStudentProgress() {
-            try {
-                const response = await fetch(`${API_URL}/get-progress?student_name=${encodeURIComponent(currentStudent)}`);
-                const data = await response.json();
-                studentProgress = data.progress || {};
-            } catch (error) {
-                console.error('Ошибка загрузки прогресса:', error);
-                studentProgress = {};
-            }
-        }
-
-        async function saveProgressToDB(topicId, score = 80) {
-            try {
-                await fetch(`${API_URL}/save-progress`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        student_name: currentStudent,
-                        topic_id: topicId,
-                        score: score
-                    })
-                });
-                studentProgress[topicId] = { completed: true, score: score };
-            } catch (error) {
-                console.error('Ошибка сохранения прогресса:', error);
-            }
-        }
-
-        async function saveTestHistory(topicId, testHash, score, totalQuestions, answers) {
-            try {
-                await fetch(`${API_URL}/save-test-history`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        student_name: currentStudent,
-                        topic_id: topicId,
-                        test_hash: testHash,
-                        score: score,
-                        total_questions: totalQuestions,
-                        answers: answers
-                    })
-                });
-            } catch (error) {
-                console.error('Ошибка сохранения истории теста:', error);
-            }
-        }
 
         function isTopicCompleted(topicId) {
             return studentProgress[topicId]?.completed === true;
@@ -529,7 +491,7 @@
 
         function getTestHash(topicId, questions) {
             const qTexts = questions.map(q => q.text).join('|');
-            return `${topicId}-${currentDifficulty}-${qTexts.substring(0, 100)}`;
+            return `${currentStudent?.id || 'none'}-${topicId}-${currentDifficulty}-${qTexts.substring(0, 100)}`;
         }
 
         function isTestUsed(topicId, questions) {
@@ -655,27 +617,32 @@
             }
         }
 
-        function addMessage(sender, text, autoSpeak = false) {
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        function addMessage(sender, text, autoSpeak = false, trustedResult = false) {
             const messagesDiv = document.getElementById('chat-messages');
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${sender}`;
-
-            // Заменяем переносы строк на теги <br> и делаем выделение красивым
-            let formattedText = text
-                .replace(/\n\n/g, '<br><br>')
-                .replace(/\n/g, '<br>');
-
-            const cleanText = text.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '');
-
-            messageDiv.innerHTML = `
-                <div class="message-content">
-                    ${formattedText}
-                    ${sender === 'bot' ? `<br><button class="speak-btn" onclick="speakText('${cleanText.replace(/'/g, "\\'")}')">🔊 Озвучить</button>` : ''}
-                </div>
-            `;
+            const content = document.createElement('div');
+            content.className = 'message-content';
+            if (trustedResult) content.innerHTML = text; // Only our result template, with escaped fields.
+            else content.textContent = text;
+            messageDiv.appendChild(content);
+            if (sender === 'bot' && !trustedResult) {
+                const button = document.createElement('button');
+                button.className = 'speak-btn';
+                button.textContent = '🔊 Озвучить';
+                button.onclick = () => speakText(text);
+                content.appendChild(document.createElement('br'));
+                content.appendChild(button);
+            }
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
-            if (sender === 'bot' && autoSpeak) speakText(cleanText);
+            if (sender === 'bot' && autoSpeak) speakText(text);
         }
 
         function clearChat() {
@@ -735,12 +702,17 @@
         }
 
         async function loadTopics() {
+            const requestEpoch = studentEpoch;
             try {
-                const response = await fetch(`${API_URL}/topics?user_id=${currentStudent}`);
-                topics = await response.json();
+                const response = await fetch(`${API_URL}/topics`);
+                const loadedTopics = await response.json();
+                if (requestEpoch !== studentEpoch) return;
+                if (!response.ok || !Array.isArray(loadedTopics)) throw new Error('Темы не загружены');
+                topics = loadedTopics.filter(t => t.class_num === 5);
                 renderTopics();
                 updateStats();
             } catch (error) {
+                if (requestEpoch !== studentEpoch) return;
                 console.error('Ошибка загрузки тем:', error);
                 document.getElementById('topics-list').innerHTML = '<p style="color:white;">Ошибка загрузки тем</p>';
             }
@@ -775,7 +747,7 @@
                     div.className = `topic-item ${statusClass}`;
                     div.onclick = () => selectTopic(topic);
                     div.innerHTML = `<div class="topic-class">${isCompleted ? '✅' : '📖'}</div>
-                                    <div class="topic-title">${topic.title}</div>`;
+                                    <div class="topic-title">${escapeHtml(topic.title)}</div>`;
                     container.appendChild(div);
                 });
             }
@@ -797,6 +769,7 @@
 
         // ========== ИСПРАВЛЕННАЯ ЗАГРУЗКА УПРАЖНЕНИЙ И КЛИК ==========
         async function loadTopicExercises(topicId) {
+            const requestEpoch = studentEpoch;
             const bar = document.getElementById('exercises-bar');
             if (!bar) return;
             bar.innerHTML = '';
@@ -804,6 +777,7 @@
             try {
                 const response = await fetch(`${API_URL}/topics/${topicId}/exercises`);
                 const exercises = await response.json();
+                if (requestEpoch !== studentEpoch) return;
 
                 if (exercises && exercises.length > 0) {
                     bar.style.display = 'flex';
@@ -836,22 +810,28 @@
                     bar.style.display = 'none';
                 }
             } catch (error) {
+                if (requestEpoch !== studentEpoch) return;
                 console.error('Ошибка загрузки упражнений:', error);
                 bar.style.display = 'none';
             }
         }
 
         async function selectTopic(topic) {
+            if (!currentStudent || isSavingResult) return;
+            studentEpoch++;
+            const requestEpoch = studentEpoch;
             currentTopic = topic;
             testMode = false;
             currentTests = [];
             isGeneratingTest = false;
+            closeTestPanel();
             clearChat();
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
-            document.getElementById('current-topic-title').innerHTML = topic.title;
+            document.getElementById('current-topic-title').textContent = topic.title;
 
             await loadTopicExercises(topic.id);
+            if (requestEpoch !== studentEpoch) return;
 
             try {
                 const response = await fetch(`${API_URL}/explain`, {
@@ -860,14 +840,17 @@
                     body: JSON.stringify({ topic_id: topic.id, topic_title: topic.title })
                 });
                 const data = await response.json();
+                if (requestEpoch !== studentEpoch) return;
                 currentExplanation = data.explanation || data;
                 addMessage('bot', currentExplanation, false);
             } catch (error) {
+                if (requestEpoch !== studentEpoch) return;
                 addMessage('bot', 'Не удалось загрузить объяснение темы.', false);
             }
         }
 
         async function repeatExplanation() {
+            const requestEpoch = studentEpoch;
             if (currentTopic) {
                 addMessage('bot', '🔄 Генерирую новое объяснение темы...', false);
                 try {
@@ -880,9 +863,11 @@
                         })
                     });
                     const data = await response.json();
+                if (requestEpoch !== studentEpoch) return;
                     const newExplanation = data.explanation || data;
                     addMessage('bot', newExplanation, false);
                 } catch (error) {
+                if (requestEpoch !== studentEpoch) return;
                     addMessage('bot', 'Не удалось сгенерировать новое объяснение.', false);
                 }
             }
@@ -900,7 +885,9 @@
         }
 
         async function startTest() {
-            if (isGeneratingTest) return;
+            if (!currentStudent || !currentTopic || isSavingResult) return;
+            const requestEpoch = studentEpoch;
+            if (isGeneratingTest || testMode) return;
             isGeneratingTest = true;
             const startBtn = document.getElementById('start-test-btn');
             if (startBtn) {
@@ -921,6 +908,7 @@
                     })
                 });
                 const data = await response.json();
+                if (requestEpoch !== studentEpoch) return;
                 let tests = data.questions || [];
 
                 currentTests = tests.slice(0, 6);
@@ -938,9 +926,11 @@
                 userAnswers = [];
                 displayTest();
             } catch (error) {
+                if (requestEpoch !== studentEpoch) return;
                 console.error('Ошибка генерации теста:', error);
                 addMessage('bot', '❌ Не удалось сгенерировать тест. Попробуй другую тему.', false);
             } finally {
+                if (requestEpoch !== studentEpoch) return;
                 isGeneratingTest = false;
                 if (startBtn) {
                     startBtn.disabled = false;
@@ -966,11 +956,11 @@
             const area = document.getElementById('test-area');
             let testHtml = `<div class="test-container"><h4>📝 ТЕСТ ПО ТЕМЕ (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
             currentTests.forEach((q, idx) => {
-                testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${q.text}</div><div class="test-options" id="question-${idx}">`;
+                testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${escapeHtml(q.text)}</div><div class="test-options" id="question-${idx}">`;
                 if (q.options) {
                     q.options.forEach((opt, optIdx) => {
                         const letter = String.fromCharCode(65 + optIdx);
-                        testHtml += `<label class="test-option"><input type="radio" name="q${idx}" value="${opt}">${letter}. ${opt}</label>`;
+                        testHtml += `<label class="test-option"><input type="radio" name="q${idx}" value="${escapeHtml(opt)}">${letter}. ${escapeHtml(opt)}</label>`;
                     });
                 } else {
                     testHtml += `<input type="number" id="answer-${idx}" class="test-number-input" placeholder="Введи число">`;
@@ -1012,7 +1002,13 @@
             showTestResults();
         }
 
-        function showTestResults() {
+        async function showTestResults() {
+            const child = currentStudent;
+            const epoch = studentEpoch;
+            const topicId = currentTopic.id;
+            const questions = currentTests.slice();
+            const answers = userAnswers.slice();
+            isSavingResult = true;
             const correctCount = userAnswers.filter(a => a.is_correct).length;
             const score = Math.round(correctCount / currentTests.length * 100);
             let resultsHtml = `<div class="test-container"><h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4><div style="text-align:center;font-size:1.3rem;margin:15px 0;">${correctCount} / ${currentTests.length} (${score}%)</div>`;
@@ -1027,31 +1023,38 @@
                     if (optionValue) displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
                 }
                 resultsHtml += `<div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
-                    <div class="test-question-text">${idx + 1}. ${question.text}</div>
-                    <div style="margin-left:20px;"><span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">Твой ответ: ${userAnswer}</span>
-                    ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${displayCorrectAnswer}</span>` : ''}</div></div>`;
+                    <div class="test-question-text">${idx + 1}. ${escapeHtml(question.text)}</div>
+                    <div style="margin-left:20px;"><span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">Твой ответ: ${escapeHtml(userAnswer)}</span>
+                    ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${escapeHtml(displayCorrectAnswer)}</span>` : ''}</div></div>`;
             });
             resultsHtml += `</div>`;
-            addMessage('bot', resultsHtml, false);
+            addMessage('bot', resultsHtml, false, true);
 
-            if (score >= 80) {
-                addMessage('bot', '🎉 Поздравляю! Ты отлично справился! Тема пройдена!', false);
-                saveProgressToDB(currentTopic.id, score);
-                saveTestHistory(currentTopic.id, getTestHash(currentTopic.id, currentTests), score, currentTests.length, userAnswers);
-                renderTopics();
-                updateStats();
-                testMode = false;
-                currentTests = [];
-            } else {
-                addMessage('bot', '📚 Давай попробуем ещё раз. Я сгенерирую новый тест.', false);
-                setTimeout(() => startTest(), 2000);
+            addMessage('bot', 'Сохраняем результат…');
+            try {
+                await saveTestHistory(topicId, getTestHash(topicId, questions), score, questions.length, answers, child);
+                if (score >= 80) await saveProgressToDB(topicId, score, child, epoch);
+                if (epoch !== studentEpoch) return;
+                addMessage('bot', score >= 80
+                    ? '🎉 Тема пройдена. Прогресс сохранён.'
+                    : 'Результат сохранён. Повтори объяснение и попробуй новый тест.');
+            } catch (error) {
+                if (epoch !== studentEpoch) return;
+                addMessage('bot', 'Не удалось сохранить результат. Тема не отмечена пройденной. Проверь соединение и попробуй снова.');
+            } finally {
+                if (epoch === studentEpoch) {
+                    isSavingResult = false;
+                    testMode = false;
+                    currentTests = [];
+                }
             }
         }
 
         async function askQuestion() {
+            const requestEpoch = studentEpoch;
             const input = document.getElementById('question-input');
             const question = input.value.trim();
-            if (!question) return;
+            if (!question || !currentStudent || !currentTopic) return;
             addMessage('user', question);
             input.value = '';
             if (testMode) {
@@ -1071,11 +1074,13 @@
                     })
                 });
                 const data = await response.json();
+                if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
                 if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
                 let answer = data.answer;
                 addMessage('bot', answer, false);
             } catch (error) {
+                if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
                 if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
                 addMessage('bot', 'Ошибка соединения. Попробуй позже.', false);
@@ -1084,5 +1089,6 @@
 
         if (speechSynthesis) speechSynthesis.getVoices();
     </script>
+    <script src="family.js"></script>
 </body>
 </html>

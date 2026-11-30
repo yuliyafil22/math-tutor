@@ -1,13 +1,18 @@
 import os
 import re
 import json
-from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from openai import OpenAI
 from supabase import create_client, Client
 from dotenv import load_dotenv
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+try:
+    from .family import AuthGateway, create_family_router
+except ImportError:
+    from family import AuthGateway, create_family_router
 
 load_dotenv()
 
@@ -29,6 +34,25 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 client = OpenAI(api_key=OPENAI_API_KEY)
+
+# Auth uses the public anon key, never the service role key.
+auth_gateway = AuthGateway(SUPABASE_URL, os.getenv("SUPABASE_ANON_KEY"))
+app.include_router(create_family_router(supabase, auth_gateway))
+
+
+@app.middleware("http")
+async def no_private_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith(("/auth/", "/profiles", "/get-progress", "/save-")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(request, exc):
+    # Validation responses must not echo a submitted password/token/body.
+    return JSONResponse(status_code=422, content={"detail": "Проверьте введённые данные"})
+
 
 # Обновленный промпт без аналогии с конфетами/игрушками
 SYSTEM_PROMPT = """
@@ -202,69 +226,10 @@ async def chat(request: ChatRequest):
         return {"answer": "Извини, произошла ошибка при обработке ответа."}
 
 
-# ========== ПРОГРЕСС УЧЕНИКА ==========
-@app.get("/get-progress")
-async def get_progress(student_name: str):
-    try:
-        result = supabase.table("student_progress") \
-            .select("topic_id, score, completed") \
-            .eq("student_name", student_name) \
-            .execute()
-        progress = {}
-        for row in result.data:
-            progress[row["topic_id"]] = {
-                "completed": row["completed"],
-                "score": row.get("score", 0)
-            }
-        return {"progress": progress}
-    except Exception as e:
-        print(f"Ошибка получения прогресса: {e}")
-        return {"progress": {}}
-
-
-@app.post("/save-progress")
-async def save_progress(request: dict):
-    try:
-        student_name = request.get("student_name")
-        topic_id = request.get("topic_id")
-        score = request.get("score", 80)
-        supabase.table("student_progress").upsert({
-            "student_name": student_name,
-            "topic_id": topic_id,
-            "completed": True,
-            "score": score,
-            "completed_at": datetime.now().isoformat()
-        }).execute()
-        return {"success": True}
-    except Exception as e:
-        print(f"Ошибка сохранения прогресса: {e}")
-        return {"success": False, "error": str(e)}
-
-
-@app.post("/save-test-history")
-async def save_test_history(request: dict):
-    try:
-        student_name = request.get("student_name")
-        topic_id = request.get("topic_id")
-        test_hash = request.get("test_hash")
-        score = request.get("score")
-        total_questions = request.get("total_questions")
-        answers = request.get("answers")
-        supabase.table("test_history").insert({
-            "student_name": student_name,
-            "topic_id": topic_id,
-            "test_hash": test_hash,
-            "score": score,
-            "total_questions": total_questions,
-            "answers": answers
-        }).execute()
-        return {"success": True}
-    except Exception as e:
-        print(f"Ошибка сохранения истории теста: {e}")
-        return {"success": False}
-
+# Family progress routes live in family.py.
 
 if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
