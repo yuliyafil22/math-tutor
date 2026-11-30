@@ -34,7 +34,7 @@ class GenerationTests(unittest.TestCase):
         self.generate = namespace['generate_tests']
         explain = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'explain_topic')
         explain.decorator_list = []
-        namespace['SYSTEM_PROMPT'] = 'Tutor rules'
+        namespace['SYSTEM_PROMPT'] = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign) and any(isinstance(t,ast.Name) and t.id=='SYSTEM_PROMPT' for t in node.targets))
         exec(compile(ast.Module(body=[explain], type_ignores=[]), '<offline explain>', 'exec'), namespace)
         self.explain = namespace['explain_topic']
 
@@ -48,6 +48,8 @@ class GenerationTests(unittest.TestCase):
     def test_initial_explanation_has_no_previous_context(self):
         asyncio.run(self.explain({'topic_title':'Числа'}))
         self.assertEqual(len(self.calls[0]['messages']),2)
+        self.assertIn('Главное запомнить',self.calls[0]['messages'][0]['content'])
+        self.assertIn('без номеров',self.calls[0]['messages'][1]['content'])
 
     def test_reexplain_requires_bounded_previous_answer(self):
         for previous in ('', None, 'x' * 30001):

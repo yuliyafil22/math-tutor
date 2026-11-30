@@ -153,9 +153,8 @@ function resetStudent() {
     currentDifficulty = 'medium';
     syncDifficultyButtons();
     if (recognition) { try { recognition.abort(); } catch (_) {} }
-    if (speechSynthesis) speechSynthesis.cancel();
-    currentUtterance = null;
-    isSpeaking = false;
+    stopSpeech();
+    topicSpeechControls.clear();
     isListening = false;
     document.getElementById('sticky-panel').style.display = 'none';
     document.getElementById('test-panel').style.display = 'none';
@@ -191,7 +190,7 @@ async function selectChild(child) {
         if (epoch !== studentEpoch) return;
         document.getElementById('login-overlay').style.display = 'none';
         document.getElementById('main-app').style.display = 'flex';
-        addMessage('bot', 'Выбери тему слева, чтобы продолжить занятия.');
+        addMessage('system', 'Выбери тему слева, чтобы продолжить занятия.');
     } catch (error) {
         if (epoch === studentEpoch) familyMessage(error.message);
     }
@@ -230,7 +229,7 @@ function selectMaterialGrade(value) {
     topics = availableTopics.filter(topic => topic.class_num === grade);
     renderTopics();
     updateStats();
-    addMessage('bot', `Открыты материалы ${grade} класса. Выбери тему слева.`);
+    addMessage('system', `Открыты материалы ${grade} класса. Выбери тему слева.`);
 }
 
 async function logout() {

@@ -13,7 +13,7 @@ function element() {
     style: {}, value: '', textContent: '', innerHTML: '', children: [], hidden: false,
     classList: {add() {}, remove() {}, toggle() {return true;}},
     setAttribute() {},
-    appendChild(child) {this.children.push(child); return child;},
+    appendChild(child) {this.children.push(child); child.parentElement = this; return child;},
     replaceChildren(...children) {this.children = children; this.innerHTML = '';},
     querySelectorAll() {return [];},
     querySelector() {return {disabled: false};},
@@ -36,12 +36,57 @@ const context = vm.createContext({
 vm.runInContext(inline, context);
 vm.runInContext(family, context);
 const run = code => vm.runInContext(code, context);
+// Both controls share one utterance; cancellation events must not reset a newer one.
+context.SpeechSynthesisUtterance = function(text) {this.text = text;};
+const spoken = [];
+let pauses = 0, resumes = 0;
+Object.assign(context.window.speechSynthesis, {
+  speak(u) {spoken.push(u);}, pause() {pauses++;}, resume() {resumes++;},
+});
+const lower = element(), lowerStop = element();
+context.lower = lower; context.lowerStop = lowerStop;
+run("currentExplanation='Проверка темы'; topicSpeechControls.add({button:lower,stop:lowerStop}); updateSpeechButton()");
+assert.equal(lower.textContent, '🔊 Озвучить тему');
+run('toggleSpeech()');
+assert.equal(lower.textContent, '⏸ Пауза');
+assert.equal(elements.get('speech-toggle-btn').textContent, lower.textContent);
+assert.equal(lowerStop.hidden, false);
+run('toggleSpeech()');
+assert.equal(lower.textContent, '▶ Продолжить');
+run('toggleSpeech()');
+assert.equal(spoken.length, 1); // Resume uses the same utterance, not a restart.
+assert.equal(pauses, 1); assert.equal(resumes, 1);
+const oldSpeech = spoken[0];
+run('stopSpeech(); toggleSpeech()');
+oldSpeech.onend();
+assert.equal(lower.textContent, '⏸ Пауза');
+spoken[1].onend();
+assert.equal(lower.textContent, '🔊 Озвучить тему');
+run('toggleSpeech(); toggleSpeech(); clearChat()');
+assert.equal(run('speechState'), 'idle');
+assert.equal(run('currentUtterance'), null);
+assert.equal(run('topicSpeechControls.size'), 0);
+run("currentExplanation=''");
 const response = (data, status = 200) => ({ok: status < 400, status, json: async () => data});
 const a = {id: 'child-a', display_name: 'Александр', avatar: 'panda', grade: 5};
 const b = {id: 'child-b', display_name: 'Александр', avatar: 'fox', grade: 3};
 context.a = a; context.b = b;
 
 (async () => {
+  const lesson = run('renderAssistantMarkdown("### Цифра и число\\nТекст\\n\\n1. **Значение цифры:**\\nТекст\\n\\n### Пример\\n325 = 300 + 20 + 5\\n\\n### Итог\\nЗапомни правило.")');
+  assert.match(lesson,/<h3>Значение цифры<\/h3>/);
+  assert.ok(!lesson.includes('<ol>'));
+  assert.match(lesson,/<section class="lesson-example">/);
+  assert.match(lesson,/<section class="lesson-remember"><h3>Главное запомнить/);
+  const exampleBox = element(); exampleBox.textContent = '408 = 400 + 0 + 8';
+  context.lessonContent = {querySelector: () => exampleBox};
+  run("currentTopic={title:'Запись натуральных чисел'}; enhancePlaceValueExample(lessonContent)");
+  const interactive = exampleBox.children[1];
+  assert.equal(interactive.children[2].textContent,'408 = 400 + 0 + 8');
+  interactive.children[0].onclick();
+  assert.equal(interactive.children[2].textContent,'760 = 700 + 60 + 0');
+  assert.equal(interactive.children[3].children[1].children.length,3);
+  run('currentTopic=null');
   const options = run("renderResultOptions({options:['1','2','3','<img src=x>'],correct:'B'},'3')");
   assert.equal((options.match(/class="result-option[ "]/g) || []).length,4);
   assert.match(options,/B\. 2/);

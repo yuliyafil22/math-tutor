@@ -395,6 +395,19 @@
         .chat-input input { min-width: 0; width: 0; border-radius: 14px; }
         .chat-input button { padding: 10px 16px; border-radius: 14px; }
         .topics-toggle { display: none; }
+        .message.topic-notice .message-content { font-weight: 700; color: #00ef9b; padding: 12px 16px; background: #202539; }
+        .message-content h3 { color: #00ef9b; font-weight: 700; margin: 20px 0 8px; }
+        .lesson-example { background: #2e334a; border-radius: 12px; padding: 16px; margin: 18px 0; }
+        .lesson-example > h3:first-child, .lesson-remember > h3:first-child { margin-top: 0; }
+        .lesson-remember { border-left: 3px solid #00ef9b; padding: 4px 0 4px 14px; margin: 20px 0 12px; }
+        .place-values { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+        .place-value { flex: 1; min-width: 70px; text-align: center; padding: 10px; background: #22273b; border-radius: 9px; }
+        .place-value small { display: block; color: #cbd1df; }
+        .place-value b { display: block; color: #00ef9b; font-size: 1.5rem; }
+        .place-example-sum { font-weight: 600; font-size: 1.1rem; margin-bottom: 10px; }
+        .lesson-example summary { padding: 8px 0; color: #dbe3ff; cursor: pointer; }
+        .lesson-example button { margin: 4px 0; }
+        .message-content .speak-btn { display: block; margin-top: 12px; }
         @media (min-width: 1400px) {
             .topic-header { flex-wrap: nowrap; }
             .topic-header > .action-buttons { flex-wrap: nowrap; flex-shrink: 0; }
@@ -498,7 +511,7 @@
                             <button class="difficulty-btn active" data-level="medium" aria-pressed="true" onclick="setDifficulty('medium')">Средний</button>
                             <button class="difficulty-btn" data-level="hard" aria-pressed="false" onclick="setDifficulty('hard')">Сложный</button>
                         </div>
-                        <button class="btn btn-secondary" id="speech-toggle-btn" onclick="toggleSpeech()">🔊 Включить голос</button>
+                        <button class="btn btn-secondary" id="speech-toggle-btn" onclick="toggleSpeech()">🔊 Озвучить тему</button><button class="btn btn-danger" id="speech-stop-btn" onclick="stopSpeech()" hidden>⏹ Стоп</button>
                         <button class="btn btn-secondary" id="reexplain-btn" onclick="repeatExplanation()" disabled>🔄 Объяснить иначе</button>
                         <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
@@ -646,64 +659,80 @@
         }
 
         // ========== ГОЛОСОВОЙ ПЕРЕКЛЮЧАТЕЛЬ (ВКЛЮЧИТЬ / СТОП) ==========
-        function updateSpeechButton(active) {
-            const btn = document.getElementById('speech-toggle-btn');
-            if (!btn) return;
-            if (active) {
-                btn.innerHTML = '⏹️ Стоп голос';
-                btn.className = 'btn btn-danger';
-            } else {
-                btn.innerHTML = '🔊 Включить голос';
-                btn.className = 'btn btn-secondary';
+        let speechState = 'idle';
+        const topicSpeechControls = new Set();
+
+        function updateSpeechButton() {
+            const active = speechState !== 'idle';
+            const label = speechState === 'playing' ? '⏸ Пауза' : speechState === 'paused' ? '▶ Продолжить' : '🔊 Озвучить тему';
+            const controls = [{button: document.getElementById('speech-toggle-btn'), stop: document.getElementById('speech-stop-btn')}, ...topicSpeechControls];
+            for (const {button, stop} of controls) {
+                if (!button) continue;
+                button.textContent = label;
+                button.className = active ? 'btn btn-danger' : 'btn btn-secondary';
+                button.setAttribute('aria-label', label);
+                if (stop) stop.hidden = !active;
             }
+        }
+
+        function stopSpeech() {
+            // Invalidate callbacks before cancel(), which can dispatch late events.
+            currentUtterance = null;
+            speechState = 'idle';
+            isSpeaking = false;
+            if (speechSynthesis) speechSynthesis.cancel();
+            updateSpeechButton();
         }
 
         function speakText(text) {
-            if (currentUtterance || speechSynthesis.speaking) {
-                speechSynthesis.cancel();
+            stopSpeech();
+            if (!speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+                addMessage('system', 'В этом браузере озвучка недоступна.');
+                return;
             }
-            let speechText = textToSpeechFormat(text);
-            speechText = speechText.replace(/[*_#]/g, '');
-            currentUtterance = new SpeechSynthesisUtterance(speechText);
-            currentUtterance.lang = 'ru-RU';
-            currentUtterance.rate = 0.85;
-            currentUtterance.pitch = 1.1;
-            currentUtterance.volume = 1;
-
-            isSpeaking = true;
-            updateSpeechButton(true);
-
-            currentUtterance.onend = function() {
-                isSpeaking = false;
+            const utterance = new SpeechSynthesisUtterance(textToSpeechFormat(text).replace(/[*_#]/g, ''));
+            currentUtterance = utterance;
+            utterance.lang = 'ru-RU';
+            utterance.rate = 0.85;
+            utterance.pitch = 1.1;
+            utterance.volume = 1;
+            const finish = () => {
+                if (currentUtterance !== utterance) return;
                 currentUtterance = null;
-                updateSpeechButton(false);
+                speechState = 'idle'; isSpeaking = false;
+                updateSpeechButton();
             };
-
-            currentUtterance.onerror = function() {
-                isSpeaking = false;
-                currentUtterance = null;
-                updateSpeechButton(false);
+            utterance.onend = finish;
+            utterance.onerror = event => {
+                if (currentUtterance !== utterance) return;
+                finish();
+                if (!['canceled','interrupted'].includes(event.error)) addMessage('system', 'Не удалось озвучить тему. Попробуй ещё раз.');
             };
-
-            const voices = speechSynthesis.getVoices();
-            const russianVoice = voices.find(voice => voice.lang === 'ru-RU' && (voice.name.includes('Google') || voice.name.includes('Irina') || voice.name.includes('Milena')));
-            if (russianVoice) currentUtterance.voice = russianVoice;
-            speechSynthesis.speak(currentUtterance);
+            utterance.onpause = () => {
+                if (currentUtterance !== utterance) return;
+                speechState = 'paused'; updateSpeechButton();
+            };
+            utterance.onresume = () => {
+                if (currentUtterance !== utterance) return;
+                speechState = 'playing'; updateSpeechButton();
+            };
+            const voice = speechSynthesis.getVoices().find(v => v.lang === 'ru-RU');
+            if (voice) utterance.voice = voice;
+            speechState = 'playing'; isSpeaking = true;
+            updateSpeechButton();
+            try { speechSynthesis.speak(utterance); }
+            catch (_) { utterance.onerror({error:'unavailable'}); }
         }
 
         function toggleSpeech() {
-            if (isSpeaking || speechSynthesis.speaking) {
-                speechSynthesis.cancel();
-                currentUtterance = null;
-                isSpeaking = false;
-                updateSpeechButton(false);
-            } else {
-                if (currentExplanation) {
-                    speakText(currentExplanation);
-                } else {
-                    alert('Выбери тему, чтобы услышать объяснение!');
-                }
+            if (speechState === 'playing' && currentUtterance) {
+                speechSynthesis.pause(); speechState = 'paused';
+            } else if (speechState === 'paused' && currentUtterance) {
+                speechSynthesis.resume(); speechState = 'playing';
+            } else if (currentExplanation) {
+                speakText(currentExplanation);
             }
+            updateSpeechButton();
         }
 
         function escapeHtml(value) {
@@ -719,9 +748,10 @@
                 .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
                 .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
                 .replace(/`([^`\n]+)`/g, '<code>$1</code>');
-            let html = '', paragraph = [], list = null, code = null;
+            let html = '', paragraph = [], list = null, code = null, section = null;
             const flushParagraph = () => { if (paragraph.length) { html += '<p>' + paragraph.join('<br>') + '</p>'; paragraph = []; } };
             const closeList = () => { if (list) { html += '</' + list + '>'; list = null; } };
+            const closeSection = () => { if (section) { html += '</section>'; section = null; } };
             for (const line of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
                 if (/^\s*```/.test(line)) {
                     flushParagraph(); closeList();
@@ -731,19 +761,75 @@
                 }
                 if (code !== null) { code.push(line); continue; }
                 if (!line.trim()) { flushParagraph(); closeList(); continue; }
-                const heading = line.match(/^\s{0,3}#{1,6}\s+(.+)$/);
-                const item = line.match(/^\s*(?:([-+*])|\d+[.)])\s+(.+)$/);
-                if (heading) { flushParagraph(); closeList(); html += '<h3>' + inline(heading[1]) + '</h3>'; }
+                const heading = line.match(/^\s{0,3}#{1,6}\s+(.+)$/)
+                    || line.match(/^\s*\d+[.)]\s+\*\*([^*]+)\*\*\s*:?\s*$/)
+                    || line.match(/^\s*\*\*([^*]+:)\*\*\s*$/)
+                    || line.match(/^\s*(Пример|Итог|Главное запомнить):\s*$/i);
+                const item = line.match(/^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/);
+                if (heading) {
+                    flushParagraph(); closeList(); closeSection();
+                    let title = heading[1].replace(/\*\*/g, '').replace(/:\s*$/, '').trim();
+                    if (/^(итог|главное запомнить)$/i.test(title)) {
+                        title = 'Главное запомнить'; section = 'remember';
+                        html += '<section class="lesson-remember">';
+                    } else if (/^(пример|разберём пример|разберем пример)$/i.test(title)) {
+                        section = 'example'; html += '<section class="lesson-example">';
+                    }
+                    html += '<h3>' + inline(title) + '</h3>';
+                }
                 else if (item) {
                     flushParagraph();
                     const type = item[1] ? 'ul' : 'ol';
-                    if (list !== type) { closeList(); list = type; html += '<' + type + '>'; }
-                    html += '<li>' + inline(item[2]) + '</li>';
+                    if (list !== type) { closeList(); list = type; html += '<' + type + (type === 'ol' && Number(item[2]) > 1 ? ' start="' + Math.min(Number(item[2]),10000) + '"' : '') + '>'; }
+                    html += '<li>' + inline(item[3]) + '</li>';
                 } else { closeList(); paragraph.push(inline(line)); }
             }
             flushParagraph(); closeList();
             if (code !== null) html += '<pre><code>' + escapeHtml(code.join('\n')) + '</code></pre>';
+            closeSection();
             return html;
+        }
+
+        function enhancePlaceValueExample(content) {
+            if (currentTopic?.title?.trim().toLowerCase() !== 'запись натуральных чисел') return;
+            const example = content.querySelector('.lesson-example');
+            if (!example) return;
+            const interactive = document.createElement('div');
+            let index = 0;
+            const match = example.textContent.match(/\b([1-9]\d{2})\s*=/);
+            const initial = match ? match[1].split('').map(Number) : [3,2,5];
+            const examples = [initial, [4,0,8], [7,6,0]].filter((digits,i,all) => all.findIndex(other => other.join('') === digits.join('')) === i);
+            const button = document.createElement('button');
+            button.type = 'button'; button.className = 'btn btn-secondary';
+            button.textContent = 'Другой пример';
+            const values = document.createElement('div'); values.className = 'place-values';
+            const digits = ['Сотни','Десятки','Единицы'].map(label => {
+                const place = document.createElement('div'); place.className = 'place-value';
+                const caption = document.createElement('small'); caption.textContent = label;
+                const digit = document.createElement('b'); place.appendChild(caption); place.appendChild(digit);
+                values.appendChild(place); return digit;
+            });
+            const sum = document.createElement('p'); sum.className = 'place-example-sum';
+            sum.setAttribute('aria-live','polite');
+            const details = document.createElement('details');
+            const summary = document.createElement('summary'); summary.textContent = 'Показать разбор по шагам';
+            const steps = document.createElement('ol');
+            const lines = [0,1,2].map(() => { const li = document.createElement('li'); steps.appendChild(li); return li; });
+            details.appendChild(summary); details.appendChild(steps);
+            const render = () => {
+                const [h,t,u] = examples[index];
+                [h,t,u].forEach((value,i) => {digits[i].textContent = value;});
+                sum.textContent = `${h*100+t*10+u} = ${h*100} + ${t*10} + ${u}`;
+                lines[0].textContent = `${h} сотни — это ${h*100}.`;
+                lines[1].textContent = `${t} десятков — это ${t*10}.`;
+                lines[2].textContent = `${u} единиц — это ${u}.`;
+            };
+            button.onclick = () => {index = (index + 1) % examples.length; render();};
+            render();
+            interactive.appendChild(button); interactive.appendChild(values); interactive.appendChild(sum); interactive.appendChild(details);
+            // Replace only the example section: this is a verified illustration, not a new AI request.
+            const title = document.createElement('h3'); title.textContent = 'Разберём пример';
+            example.replaceChildren(title, interactive);
         }
 
         function addMessage(sender, text, autoSpeak = false, trustedResult = false) {
@@ -756,14 +842,23 @@
             if (trustedResult) content.innerHTML = text; // Only our result template, with escaped fields.
             else if (sender === 'bot') content.innerHTML = renderAssistantMarkdown(text);
             else content.textContent = text;
+            if (sender === 'bot' && !trustedResult) enhancePlaceValueExample(content);
             messageDiv.appendChild(content);
-            if (sender === 'bot' && !trustedResult) {
+            if (sender === 'bot' && !trustedResult && text === currentExplanation) {
                 const button = document.createElement('button');
-                button.className = 'speak-btn';
-                button.textContent = '🔊 Озвучить';
-                button.onclick = () => speakText(text);
-                content.appendChild(document.createElement('br'));
-                content.appendChild(button);
+                const stop = document.createElement('button');
+                stop.type = button.type = 'button';
+                stop.textContent = '⏹ Стоп'; stop.hidden = true;
+                stop.className = 'btn btn-danger';
+                stop.onclick = stopSpeech;
+                button.onclick = toggleSpeech;
+                // Historical explanations also control the current topic player.
+                topicSpeechControls.add({button, stop});
+                const player = document.createElement('div');
+                player.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:12px';
+                player.appendChild(button); player.appendChild(stop);
+                content.appendChild(player);
+                updateSpeechButton();
             }
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
@@ -772,10 +867,12 @@
         }
 
         function clearChat() {
-            if (isSpeaking) toggleSpeech();
+            stopSpeech();
+            topicSpeechControls.clear();
             const messagesDiv = document.getElementById('chat-messages');
             messagesDiv.replaceChildren();
-            addMessage('system', `Изучаем тему: «${currentTopic?.title || '?'}»`);
+            const notice = addMessage('system', `Изучаем тему: «${currentTopic?.title || '?'}»`);
+            notice.parentElement.classList.add('topic-notice');
         }
 
         function initSpeechRecognition() {
@@ -999,6 +1096,7 @@
 
         async function repeatExplanation() {
             if (!currentTopic || !currentExplanation || isReexplaining || testMode || isGeneratingTest || isSavingResult) return;
+            stopSpeech();
             const requestEpoch = studentEpoch;
             const button = document.getElementById('reexplain-btn');
             isReexplaining = true;
