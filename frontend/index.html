@@ -448,6 +448,10 @@
             .chat-messages { max-height:none; overflow:visible; }
             .chat-area { overflow:visible; }
         }
+        .topic-loading { display:flex; align-items:center; gap:12px; }
+        .loading-spinner { width:22px; height:22px; flex:none; border:3px solid #64748b; border-top-color:#00ff9d; border-radius:50%; animation:topic-spin 1s linear infinite; }
+        @keyframes topic-spin { to { transform:rotate(360deg); } }
+        @media (prefers-reduced-motion:reduce) { .loading-spinner { animation:none; } }
     </style>
 </head>
 <body>
@@ -564,6 +568,7 @@
         let materialGrade = 5;
         let currentTopic = null;
         let currentExplanation = '';
+        let isOpeningTopic = false;
         let isReexplaining = false;
         let currentTests = [];
         let testMode = false;
@@ -872,7 +877,7 @@
                 updateSpeechButton();
             }
             messagesDiv.appendChild(messageDiv);
-            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            if (!isOpeningTopic && !(typeof journalRestoring !== 'undefined' && journalRestoring)) messagesDiv.scrollTop = messagesDiv.scrollHeight;
             if (sender === 'bot' && autoSpeak) speakText(text);
             if (typeof journalMessage === 'function') {
                 journalMessage(sender, text, trustedResult);
@@ -1068,6 +1073,19 @@
             document.getElementById('topics-toggle').setAttribute('aria-expanded', 'false');
         }
 
+        function scrollLessonToStart() {
+            document.getElementById('chat-messages').scrollTop = 0;
+            if (window.innerWidth <= 767) document.getElementById('sticky-panel').scrollIntoView?.({block:'start', behavior:'instant'});
+        }
+
+        function setTopicLoadingLabel(content, text) {
+            content.replaceChildren();
+            const spinner = document.createElement('span');
+            spinner.className = 'loading-spinner'; spinner.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span'); label.textContent = text;
+            content.appendChild(spinner); content.appendChild(label);
+        }
+
         async function selectTopic(topic) {
             if (!currentStudent || isSavingResult) return;
             if (!closeTestPanel(true)) return;
@@ -1075,6 +1093,7 @@
             collapseTopics();
             studentEpoch++;
             const requestEpoch = studentEpoch;
+            isOpeningTopic = true;
             currentTopic = topic;
             currentExplanation = '';
             isReexplaining = false;
@@ -1090,10 +1109,19 @@
             panel.style.display = 'block';
             document.getElementById('current-topic-title').textContent = topic.title;
 
+            const loading = addMessage('system', '');
+            loading.classList.add('topic-loading');
+            loading.setAttribute('role', 'status');
+            loading.setAttribute('aria-live', 'polite');
+            setTopicLoadingLabel(loading, 'Открываем тему…');
+            scrollLessonToStart();
+            try {
+
             await loadTopicExercises(topic.id);
             if (requestEpoch !== studentEpoch) return;
 
             if (typeof loadJournal === 'function') {
+                setTopicLoadingLabel(loading, 'Загружаем историю занятий…');
                 try { if (await loadJournal(topic, requestEpoch)) return; }
                 catch (_) {
                     if (requestEpoch !== studentEpoch) return;
@@ -1103,6 +1131,7 @@
                     status.appendChild(retry); return;
                 }
             }
+            setTopicLoadingLabel(loading, 'Готовим объяснение темы…');
             try {
                 const response = await fetch(`${API_URL}/explain`, {
                     method: 'POST',
@@ -1119,10 +1148,17 @@
                 if (requestEpoch !== studentEpoch) return;
                 addMessage('system', 'Не удалось загрузить объяснение темы.', false);
             }
+            } finally {
+                loading.parentElement?.remove();
+                if (requestEpoch === studentEpoch) {
+                    isOpeningTopic = false;
+                    scrollLessonToStart();
+                }
+            }
         }
 
         async function repeatExplanation() {
-            if (typeof journalReady !== 'undefined' && !journalReady) return;
+            if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
             if (!currentTopic || !currentExplanation || isReexplaining || testMode || isGeneratingTest || isSavingResult) return;
             stopSpeech();
             const requestEpoch = studentEpoch;
@@ -1174,7 +1210,7 @@
         }
 
         async function startTest() {
-            if (typeof journalReady !== 'undefined' && !journalReady) return;
+            if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
             if (!currentStudent || !currentTopic || isSavingResult) return;
             const requestEpoch = studentEpoch;
             if (isGeneratingTest || testMode) return;
@@ -1280,7 +1316,7 @@
             if (panel) {
                 document.getElementById('chat-messages').appendChild(panel);
                 panel.style.display = 'block';
-                panel.scrollIntoView?.({block:'start', behavior:'smooth'});
+                if (!isOpeningTopic && !(typeof journalRestoring !== 'undefined' && journalRestoring)) panel.scrollIntoView?.({block:'start', behavior:'smooth'});
             }
         }
 
@@ -1407,7 +1443,7 @@
         }
 
         async function askQuestion() {
-            if (typeof journalReady !== 'undefined' && !journalReady) return;
+            if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
             const requestEpoch = studentEpoch;
             const input = document.getElementById('question-input');
             const question = input.value.trim();

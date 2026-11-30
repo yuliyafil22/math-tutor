@@ -139,6 +139,7 @@ function resetStudent() {
     currentStudent = null;
     currentTopic = null;
     currentExplanation = '';
+    isOpeningTopic = false;
     isReexplaining = false;
     document.getElementById('reexplain-btn').disabled = true;
     document.getElementById('reexplain-btn').textContent = '🔄 Объяснить иначе';
