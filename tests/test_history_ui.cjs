@@ -68,6 +68,35 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),co
   await run('journalQueue');
   assert.equal(writes.at(-1).id,'draft-1');
   assert.equal(writes.at(-1).payload.answers[0],'4');
+  // A -> B -> A: B must not inherit A's test, ID or selected answer.
+  const draftA=JSON.parse(JSON.stringify(writes.at(-1)));
+  context.request=async (url,options) => {
+    if(options) {writes.push(options.body); return {success:true};}
+    if(url.startsWith('/test-history')) return {entries:[]};
+    return {entries:url.includes('topic_id=103&') ? [{id:draftA.id,kind:'test',payload:draftA.payload,created_at:'2026-11-30'}] : []};
+  };
+  context.fetch=async (url,options) => ({ok:true,json:async()=>url.endsWith('/exercises') ? [] : url.endsWith('/generate-tests')
+    ? {questions:Array.from({length:5},()=>({text:'Вопрос темы B',correct:'9'}))}
+    : {explanation:'Объяснение темы'}});
+  run('familyRequest=request');
+  await run("selectTopic({id:104,title:'Тема B'})");
+  assert.equal(run('testMode'),false);
+  assert.equal(run('activeTestEntry'),null);
+  assert.equal(run('currentTests.length'),0);
+  assert.equal(elements.get('test-panel').style.display,'none');
+  await run('startTest()');
+  await run('journalQueue');
+  assert.equal(run('currentTests[0].text'),'Вопрос темы B');
+  assert.equal(run('activeTestScope.topic_id'),104);
+  assert.match(elements.get('test-area').innerHTML,/Тема B/);
+  await run("selectTopic({id:103,title:'Тема A'})");
+  assert.equal(run('currentTests[0].text'),'2 + 2?');
+  assert.equal(run('activeTestScope.topic_id'),103);
+  assert.equal(elements.get('answer-0').value,'4');
+  assert.equal(elements.get('start-test-btn').textContent,'▶ Продолжить тест');
+  const questionMarkup=elements.get('test-area').innerHTML;
+  await run('startTest()');
+  assert.equal(elements.get('test-area').innerHTML,questionMarkup); // Continue does not rebuild and lose answers.
   context.request=async () => {throw new Error('Offline');};
   run("familyRequest=request; journalSave('question',{text:'Вопрос'})");
   await run('journalQueue');

@@ -2,6 +2,19 @@
 let journalReady = false;
 let journalRestoring = false;
 let activeTestEntry = null;
+let activeTestScope = null;
+
+function testBelongsToCurrentTopic() {
+    return activeTestScope?.student_id === currentStudent?.id && activeTestScope?.topic_id === currentTopic?.id;
+}
+
+function resetActiveTest() {
+    activeTestEntry = null; activeTestScope = null;
+    currentTests = []; userAnswers = []; testMode = false;
+    document.getElementById('test-area').replaceChildren();
+    document.getElementById('test-panel').style.display = 'none';
+    document.getElementById('start-test-btn').textContent = '📝 Пройти тест';
+}
 let journalPending = 0;
 let journalQueue = Promise.resolve();
 const journalFailed = new Map();
@@ -53,13 +66,16 @@ function journalBlock(content, label, open = true) {
 
 function journalDraft() {
     if (!journalReady || !testMode || !activeTestEntry) return;
+    if (!testBelongsToCurrentTopic()) return;
     const answers = currentTests.map((q,i) => q.options
         ? document.querySelector(`input[name="q${i}"]:checked`)?.value ?? ''
         : document.getElementById(`answer-${i}`)?.value ?? '');
-    journalSave('test', {state:'draft', questions:currentTests, answers, difficulty:currentDifficulty}, activeTestEntry);
+    journalSave('test', {state:'draft', scope:activeTestScope, questions:currentTests, answers, difficulty:currentDifficulty}, activeTestEntry);
 }
 
 async function loadJournal(topic, epoch) {
+    if (epoch !== studentEpoch || currentTopic?.id !== topic.id) return true;
+    resetActiveTest();
     journalReady = false;
     await journalQueue;
     if (epoch !== studentEpoch) return true;
@@ -102,6 +118,8 @@ async function loadJournal(topic, epoch) {
         for (const entry of entries) {
             const p = entry.payload;
             if (!p || typeof p !== 'object') continue;
+            // Older entries rely on the server's child/topic filter. New entries also carry an explicit scope.
+            if (entry.kind === 'test' && p.scope && (p.scope.student_id !== currentStudent.id || p.scope.topic_id !== topic.id)) continue;
             const date = new Date(entry.created_at).toLocaleString('ru-RU');
             if (entry.kind === 'test' && Array.isArray(p.questions) && p.questions.length > 0 && p.questions.length <= 20) {
                 if (p.state === 'completed' && Array.isArray(p.answers) && p.answers.length === p.questions.length) {
@@ -110,6 +128,7 @@ async function loadJournal(topic, epoch) {
                 } else if (p.state === 'draft') {
                     currentTests = p.questions; currentDifficulty = p.difficulty === 'hard' ? 'hard' : 'medium';
                     testMode = true; activeTestEntry = entry.id;
+                    activeTestScope = {student_id:currentStudent.id, topic_id:topic.id};
                     displayTest();
                     (p.answers || []).forEach((answer,i) => {
                         if (currentTests[i]?.options) {

@@ -1187,7 +1187,18 @@
             if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
             if (!currentStudent || !currentTopic || isSavingResult) return;
             const requestEpoch = studentEpoch;
-            if (isGeneratingTest || testMode) return;
+            const testStudent = currentStudent.id;
+            const testTopic = {...currentTopic};
+            if (isGeneratingTest) return;
+            if (testMode) {
+                if (typeof testBelongsToCurrentTopic === 'function' && !testBelongsToCurrentTopic()) resetActiveTest();
+                else {
+                    const panel = document.getElementById('test-panel');
+                    panel.style.display = 'block';
+                    panel.scrollIntoView?.({block:'start', behavior:'smooth'});
+                    return;
+                }
+            }
             if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             isGeneratingTest = true;
             syncDifficultyButtons();
@@ -1204,8 +1215,8 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        topic_id: currentTopic.id,
-                        topic_title: currentTopic.title,
+                        topic_id: testTopic.id,
+                        topic_title: testTopic.title,
                         num_questions: 5,
                         difficulty: currentDifficulty,
                         _t: Date.now()
@@ -1213,6 +1224,7 @@
                 });
                 const data = await response.json();
                 if (requestEpoch !== studentEpoch) return;
+                if (currentStudent?.id !== testStudent || currentTopic?.id !== testTopic.id) return;
                 let tests = data.questions || [];
                 if (!response.ok || !Array.isArray(tests) || tests.length !== 5) {
                     addMessage('system', 'Не удалось получить пять заданий. Нажми «Пройти тест», чтобы попробовать ещё раз.');
@@ -1232,7 +1244,10 @@
                 }
                 testMode = true;
                 userAnswers = [];
-                if (typeof journalSave === 'function') activeTestEntry = journalSave('test', {state:'draft', questions:currentTests, answers:[], difficulty:currentDifficulty});
+                if (typeof journalSave === 'function') {
+                    activeTestScope = {student_id:testStudent, topic_id:testTopic.id};
+                    activeTestEntry = journalSave('test', {state:'draft', scope:activeTestScope, questions:currentTests, answers:[], difficulty:currentDifficulty});
+                }
                 displayTest();
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
@@ -1246,7 +1261,7 @@
                 syncDifficultyButtons();
                 if (startBtn) {
                     startBtn.disabled = false;
-                    startBtn.textContent = '📝 Пройти тест';
+                    startBtn.textContent = testMode ? '▶ Продолжить тест' : '📝 Пройти тест';
                 }
             }
         }
@@ -1256,12 +1271,13 @@
             const hasActiveTest = testMode || isGeneratingTest;
             if (preserveDraft && testMode && typeof journalDraft === 'function') journalDraft();
             if (hasActiveTest && !window.confirm(preserveDraft ? 'Перейти к другой теме? Черновик теста сохранится.' : 'Отменить текущий тест? Его нельзя будет продолжить.')) return false;
-            if (!preserveDraft && testMode && typeof journalSave === 'function' && activeTestEntry) journalSave('test', {state:'cancelled', questions:currentTests, difficulty:currentDifficulty}, activeTestEntry);
+            if (!preserveDraft && testMode && typeof journalSave === 'function' && activeTestEntry && testBelongsToCurrentTopic()) journalSave('test', {state:'cancelled', scope:activeTestScope, questions:currentTests, difficulty:currentDifficulty}, activeTestEntry);
             if (hasActiveTest) studentEpoch++; // Discard a late generation response.
             testMode = false;
             isGeneratingTest = false;
             currentTests = [];
             userAnswers = [];
+            if (typeof activeTestEntry !== 'undefined') { activeTestEntry = null; activeTestScope = null; }
             const start = document.getElementById('start-test-btn');
             start.disabled = false;
             start.textContent = '📝 Пройти тест';
@@ -1274,10 +1290,13 @@
         }
 
         function displayTest() {
+            if (typeof testBelongsToCurrentTopic === 'function' && !testBelongsToCurrentTopic()) { resetActiveTest(); return; }
             syncDifficultyButtons();
+            document.getElementById('start-test-btn').textContent = '▶ Продолжить тест';
             const panel = document.getElementById('test-panel');
             const area = document.getElementById('test-area');
-            let testHtml = `<div class="test-container"><h4>📝 ТЕСТ ПО ТЕМЕ (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
+            const testLabel = typeof journalRestoring !== 'undefined' && journalRestoring ? 'Черновик теста' : 'Тест';
+            let testHtml = `<div class="test-container"><h4>📝 ${testLabel}: «${escapeHtml(currentTopic?.title || 'Выбранная тема')}» (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
             currentTests.forEach((q, idx) => {
                 testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${escapeHtml(q.text)}</div><div class="test-options" id="question-${idx}">`;
                 if (q.options) {
@@ -1300,6 +1319,9 @@
         }
 
         function submitTestAnswers() {
+            if (typeof testBelongsToCurrentTopic === 'function' && !testBelongsToCurrentTopic()) {
+                resetActiveTest(); addMessage('system', 'Открой тест текущей темы ещё раз.'); return;
+            }
             const newAnswers = [];
             let allAnswered = true;
             for (let i = 0; i < currentTests.length; i++) {
@@ -1379,9 +1401,9 @@
             const resultsHtml = renderTestResults(questions, answers);
             const resultContent = addMessage('bot', resultsHtml, false, true);
             if (typeof journalSave === 'function') {
-                journalSave('test', {state:'completed', questions, answers, score, difficulty:currentDifficulty}, activeTestEntry || journalId());
+                journalSave('test', {state:'completed', scope:activeTestScope, questions, answers, score, difficulty:currentDifficulty}, activeTestEntry || journalId());
                 journalBlock(resultContent, `Результат теста · ${score}%`);
-                activeTestEntry = null;
+                activeTestEntry = null; activeTestScope = null;
             }
 
             const status = addMessage('system', 'Сохраняем результат…');
@@ -1416,6 +1438,7 @@
                     isSavingResult = false;
                     testMode = false;
                     currentTests = [];
+                    document.getElementById('start-test-btn').textContent = '📝 Пройти тест';
                     syncDifficultyButtons();
                 }
             }
