@@ -104,7 +104,7 @@ async function loadChildren() {
         const button = document.createElement('button');
         button.type = 'button';
         // Text only: identical names are allowed; ID is the actual identity.
-        button.textContent = `${FAMILY_AVATARS[child.avatar] || '🐼'} ${child.display_name} · 5 класс · ${child.id.slice(0, 8)}`;
+        button.textContent = `${FAMILY_AVATARS[child.avatar] || '🐼'} ${child.display_name} · ${child.grade} класс · ${child.id.slice(0, 8)}`;
         button.onclick = () => selectChild(child);
         list.appendChild(button);
     });
@@ -121,6 +121,7 @@ async function createChild(event) {
         await familyRequest('/profiles', { method: 'POST', body: {
             display_name: document.getElementById('child-name').value.trim(),
             avatar: document.getElementById('child-avatar').value,
+            grade: Number(document.getElementById('child-grade').value),
         }});
         form.reset();
         await loadChildren();
@@ -142,6 +143,7 @@ function resetStudent() {
     userAnswers = [];
     studentProgress = {};
     topics = [];
+    availableTopics = [];
     testMode = false;
     isGeneratingTest = false;
     isSavingResult = false;
@@ -172,6 +174,8 @@ async function selectChild(child) {
     resetStudent();
     const epoch = studentEpoch;
     currentStudent = child;
+    materialGrade = [1, 2, 3, 4, 5].includes(child.grade) ? child.grade : 5;
+    document.getElementById('material-grade').value = String(materialGrade);
     document.getElementById('user-name-display').textContent =
         `Сейчас занимается: ${FAMILY_AVATARS[child.avatar] || '🐼'} ${child.display_name}`;
     familyMessage('Загружаем прогресс…');
@@ -194,6 +198,34 @@ async function switchChild() {
     showFamilyScreen(true);
     try { await loadChildren(); }
     catch (error) { familyMessage(error.message); }
+}
+
+function selectMaterialGrade(value) {
+    const grade = Number(value);
+    const selector = document.getElementById('material-grade');
+    if (!currentStudent || ![1, 2, 3, 4, 5].includes(grade) || grade === materialGrade) {
+        selector.value = String(materialGrade);
+        return;
+    }
+    if ((testMode || isGeneratingTest || isSavingResult) &&
+        !window.confirm('Тест или сохранение не завершены. Переключить материалы и закрыть текущее занятие?')) {
+        selector.value = String(materialGrade);
+        return;
+    }
+    // Invalidate old lesson responses while keeping this child's full progress.
+    const child = currentStudent;
+    const progress = studentProgress;
+    const loaded = availableTopics;
+    resetStudent();
+    currentStudent = child;
+    studentProgress = progress;
+    availableTopics = loaded;
+    materialGrade = grade;
+    selector.value = String(grade);
+    topics = availableTopics.filter(topic => topic.class_num === grade);
+    renderTopics();
+    updateStats();
+    addMessage('bot', `Открыты материалы ${grade} класса. Выбери тему слева.`);
 }
 
 async function logout() {

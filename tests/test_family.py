@@ -107,6 +107,27 @@ class FamilyTests(unittest.TestCase):
     def test_avatar_allowlist(self):
         self.assertEqual(self.client.post('/profiles', headers=self.headers, json={"display_name": "Test", "avatar": "<script>"}).status_code, 422)
 
+    def test_create_profiles_for_each_grade(self):
+        for grade in range(1, 6):
+            with self.subTest(grade=grade):
+                response = self.client.post('/profiles', headers=self.headers,
+                    json={"display_name": "Test", "grade": grade})
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(response.json()['profile']['grade'], grade)
+                self.assertEqual(self.db.writes[-1][1]['grade'], grade)
+
+    def test_invalid_grades_rejected(self):
+        for grade in (0, 6, -1, 2.5, True, "3", None):
+            with self.subTest(grade=grade):
+                response = self.client.post('/profiles', headers=self.headers,
+                    json={"display_name": "Test", "grade": grade})
+                self.assertEqual(response.status_code, 422)
+
+    def test_default_grade_remains_five(self):
+        response = self.client.post('/profiles', headers=self.headers,
+                                    json={"display_name": "Test"})
+        self.assertEqual(response.json()['profile']['grade'], 5)
+
     def test_own_progress(self):
         response = self.client.get(f'/get-progress?student_id={CHILD_A}', headers=self.headers)
         self.assertEqual(response.status_code, 200)

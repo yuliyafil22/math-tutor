@@ -36,6 +36,7 @@ class RefreshRequest(BaseModel):
 class ChildCreate(BaseModel):
     display_name: str = Field(min_length=1, max_length=40)
     avatar: Literal["panda", "fox", "cat", "rocket"] = "panda"
+    grade: int = Field(default=5, ge=1, le=5, strict=True)
 
     @validator("display_name")
     def strip_name(cls, value):
@@ -166,7 +167,7 @@ def create_family_router(db, auth):
     def create_profile(request: ChildCreate, owner_id: str = Depends(adult)):
         rows = execute(db.table("tutor_profiles").insert({
             "owner_id": owner_id, "display_name": request.display_name,
-            "avatar": request.avatar, "grade": 5,
+            "avatar": request.avatar, "grade": request.grade,
         }))
         if not rows:
             raise HTTPException(503, "Не удалось создать профиль")

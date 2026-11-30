@@ -387,7 +387,14 @@
                         <option value="panda">🐼 Панда</option><option value="fox">🦊 Лиса</option>
                         <option value="cat">🐱 Кот</option><option value="rocket">🚀 Ракета</option>
                     </select>
-                    <button type="submit">Добавить ученика · 5 класс</button>
+                    <label for="child-grade">Класс ученика</label>
+                    <select id="child-grade" required>
+                        <option value="1">1 класс</option><option value="2">2 класс</option>
+                        <option value="3">3 класс</option><option value="4">4 класс</option>
+                        <option value="5" selected>5 класс</option>
+                    </select>
+                    <p class="family-intro">Этот класс откроется по умолчанию. Материалы других классов тоже доступны.</p>
+                    <button type="submit">Добавить ученика</button>
                 </form>
                 <button type="button" class="family-secondary" onclick="logout()">Выйти из аккаунта взрослого</button>
             </section>
@@ -403,6 +410,12 @@
                 <button class="logout-btn" onclick="logout()">Выйти</button>
             </div>
             <h2>📚 Темы для изучения</h2>
+            <label for="material-grade" style="color:#f3f4f6;">Материалы класса</label>
+            <select id="material-grade" onchange="selectMaterialGrade(this.value)" style="width:100%;padding:10px;margin:8px 0 16px;border-radius:10px;">
+                <option value="1">1 класс</option><option value="2">2 класс</option>
+                <option value="3">3 класс</option><option value="4">4 класс</option>
+                <option value="5" selected>5 класс</option>
+            </select>
             <div id="topics-list"></div>
         </div>
 
@@ -454,6 +467,8 @@
     <script>
         const API_URL = 'https://math-tutor-nqy3.onrender.com';
         let topics = [];
+        let availableTopics = [];
+        let materialGrade = 5;
         let currentTopic = null;
         let currentExplanation = '';
         let currentTests = [];
@@ -708,7 +723,8 @@
                 const loadedTopics = await response.json();
                 if (requestEpoch !== studentEpoch) return;
                 if (!response.ok || !Array.isArray(loadedTopics)) throw new Error('Темы не загружены');
-                topics = loadedTopics.filter(t => t.class_num === 5);
+                availableTopics = loadedTopics.filter(t => Number.isInteger(t.class_num) && t.class_num >= 1 && t.class_num <= 5);
+                topics = availableTopics.filter(t => t.class_num === materialGrade);
                 renderTopics();
                 updateStats();
             } catch (error) {
@@ -722,6 +738,12 @@
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
             const topicsByClass = {};
+            if (!topics.length) {
+                const empty = document.createElement('p');
+                empty.style.color = '#f3f4f6';
+                empty.textContent = 'Для этого класса пока нет загруженных тем.';
+                container.appendChild(empty);
+            }
 
             topics.forEach(topic => {
                 const classNum = topic.class_num;
@@ -754,7 +776,7 @@
         }
 
         function updateStats() {
-            const completedCount = Object.values(studentProgress).filter(p => p.completed).length;
+            const completedCount = topics.filter(topic => studentProgress[topic.id]?.completed).length;
             const total = topics.length;
             const progress = total > 0 ? Math.round(completedCount / total * 100) : 0;
             const existingStats = document.querySelector('.progress-stats');
