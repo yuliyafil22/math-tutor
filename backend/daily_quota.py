@@ -11,7 +11,8 @@ class DailyAiQuota:
 
     def check(self, owner):
         try:
-            allowed = self.db.rpc('tutor_consume_daily_ai_quota', {'p_owner_id': str(owner)}).execute().data
+            rows = self.db.rpc('tutor_check_daily_ai_quota', {'p_owner_id': str(owner)}).execute().data
+            allowed = rows[0].get('allowed') if isinstance(rows,list) and len(rows)==1 and isinstance(rows[0],dict) else None
         except Exception as error:
             code = getattr(error, 'code', None)
             if not isinstance(code, str) or not re.fullmatch(r'(?:[0-9A-Z]{5}|PGRST[0-9]{3})', code):

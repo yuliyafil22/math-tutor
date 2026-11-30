@@ -23,11 +23,11 @@ class DailyQuotaTests(unittest.TestCase):
         for _ in range(2):
             with self.assertRaises(HTTPException):DailyAiQuota(db).check(ADULT_A)
     def test_only_owner_is_sent_no_client_date_or_limit(self):
-        db=Mock();db.rpc.return_value.execute.return_value.data=True
+        db=Mock();db.rpc.return_value.execute.return_value.data=[{'allowed':True}]
         DailyAiQuota(db).check(ADULT_A)
-        db.rpc.assert_called_once_with('tutor_consume_daily_ai_quota',{'p_owner_id':ADULT_A})
+        db.rpc.assert_called_once_with('tutor_check_daily_ai_quota',{'p_owner_id':ADULT_A})
     def test_bad_rpc_results_fail_closed(self):
-        for result in [None,[],{},'true',1]:
+        for result in [None,[],{},'true',1,True,[{'allowed':1}],[{'allowed':'true'}],[{'allowed':True},{'allowed':True}]]:
             db=Mock();db.rpc.return_value.execute.return_value.data=result
             with self.assertRaises(HTTPException) as error:DailyAiQuota(db).check(ADULT_A)
             self.assertEqual(error.exception.status_code,503)
@@ -43,6 +43,24 @@ class DailyQuotaTests(unittest.TestCase):
             self.assertNotIn('sensitive',output)
             self.assertNotIn('private details',output)
             self.assertNotIn(ADULT_A,output)
+
+    def test_real_postgrest_response_parser(self):
+        import httpx
+        from postgrest._sync.request_builder import SyncQueryRequestBuilder
+        from httpx import Headers,QueryParams
+        def database_with_response(payload):
+            session=Mock()
+            session.request.return_value=httpx.Response(200,json=payload,request=httpx.Request('POST','https://offline.invalid/rpc/quota'))
+            db=Mock()
+            db.rpc.return_value=SyncQueryRequestBuilder(session,'/rpc/quota','POST',Headers(),QueryParams(),{})
+            return db
+        # Reproduces the original incompatibility: real SDK cannot parse scalar bool.
+        with self.assertRaises(Exception):
+            database_with_response(True).rpc('quota',{}).execute()
+        DailyAiQuota(database_with_response([{'allowed':True}])).check(ADULT_A)
+        with self.assertRaises(HTTPException) as error:
+            DailyAiQuota(database_with_response([{'allowed':False}])).check(ADULT_A)
+        self.assertEqual(error.exception.status_code,429)
 
     def test_migration_has_atomic_increment_and_service_only_execution(self):
         sql=(Path(__file__).resolve().parents[1]/'migrations/004_daily_ai_quota.sql').read_text(encoding='utf-8-sig').lower()
