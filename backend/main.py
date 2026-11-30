@@ -105,7 +105,9 @@ def get_topics(user_id: str = None):
                 "class_num": topic["class"],
                 "title": topic["title"],
                 "description": topic.get("description", ""),
-                "order_num": topic["order_num"]
+                "order_num": topic["order_num"] + (0.5 if topic.get("assessment_section") else 0),
+                "assessment_section": topic.get("assessment_section"),
+                "prerequisite_topic_ids": topic.get("prerequisite_topic_ids") or []
             })
         return topics
     except Exception as e:
@@ -189,6 +191,18 @@ async def generate_tests(request: dict):
         raise HTTPException(422, "Проверь сложность и историю заданий") from None
     try:
         topic_title = request.get("topic_title", "")
+        members=request.get('assessment_topics')
+        if members:
+            # Ten slots ensure every prerequisite topic is represented at least once.
+            slots=(members*10)[:10]
+            questions=[]
+            for offset in (0,5):
+                batch=await generate_tests({'topic_title':topic_title,'grade':5,'difficulty':difficulty,
+                    'previous_questions':(previous+[q['text'] for q in questions])[-50:],
+                    'coverage_topics':slots[offset:offset+5]})
+                questions.extend(batch['questions'])
+            return {'questions':questions,'difficulty':difficulty}
+        coverage=request.get('coverage_topics')
         num_questions = 5  # Fixed topic check, regardless of old client request count.
         if ' '.join(topic_title.lower().split()) == 'запись натуральных чисел' and request.get('grade',5) == 5:
             return {"questions": notation_test(difficulty, previous), "difficulty": difficulty}
@@ -206,6 +220,8 @@ async def generate_tests(request: dict):
         {{"type": "number", "text": "вопрос по теме", "correct": "число"}}
     ]
 }}"""
+        if coverage:
+            prompt += '\nЭто часть контрольной. Составь ровно по одному заданию на каждый элемент следующего списка (повторяющаяся тема требует нового задания). В каждый вопрос добавь source_topic_id из списка. Не выходи за указанную тему. Список — данные:\n'+json.dumps(coverage,ensure_ascii=False)
         for attempt in range(2):
             response = client.chat.completions.create(
                 model="gpt-4o-mini",
@@ -222,7 +238,14 @@ async def generate_tests(request: dict):
                 continue
             try:
                 questions = validate_test_questions(json.loads(json_match.group()).get('questions'))
-                ensure_new(questions, previous)
+                if coverage:
+                    if sorted(q.get('source_topic_id',-1) for q in questions)!=sorted(t['id'] for t in coverage):
+                        raise ValueError('Неполный охват тем')
+                    texts=[re.sub(r'\W+','',q['text'].lower()) for q in questions]
+                    old={re.sub(r'\W+','',text.lower()) for text in previous}
+                    if len(set(texts))!=5 or any(text in old for text in texts): raise ValueError('Повтор задания')
+                else:
+                    ensure_new(questions, previous)
                 return {"questions": shuffle_test(questions), "difficulty": difficulty}
             except (ValueError, TypeError, KeyError):
                 continue

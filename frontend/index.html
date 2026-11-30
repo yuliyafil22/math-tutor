@@ -479,6 +479,8 @@
         .topic-item.is-current { background:rgba(151,117,255,.18); }
         .topic-status-line.topic-current-label { color:#e2d9ff; }
         .exercise-target { outline:2px solid #b6a0ff; outline-offset:3px; scroll-margin-top:12px; }
+        .topic-item.assessment-item { border-top:2px solid #a8a1ff; margin-top:14px; }
+        .assessment-item .topic-title { color:#ddd9ff; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -633,8 +635,8 @@
             const blocked = !canUseLesson();
             const busy = isGeneratingTest || isSavingResult || isReexplaining;
             const disableQuestion = blocked || busy || testMode;
-            document.getElementById('reexplain-btn').disabled = blocked || busy || testMode || !currentExplanation || isListening;
-            document.getElementById('start-test-btn').disabled = blocked || busy || isListening;
+            document.getElementById('reexplain-btn').disabled = blocked || busy || testMode || !currentExplanation || isListening || Boolean(currentTopic?.assessment_section);
+            document.getElementById('start-test-btn').disabled = blocked || busy || isListening || !assessmentReady();
             document.getElementById('speech-toggle-btn').disabled = blocked || !currentExplanation || isListening;
             document.getElementById('voice-input-btn').disabled = isListening
                 ? Boolean(typeof voiceSession !== 'undefined' && voiceSession?.stopping)
@@ -965,7 +967,7 @@
             const messagesDiv = document.getElementById('chat-messages');
             const testPanel = document.getElementById('test-panel');
             messagesDiv.replaceChildren(testPanel);
-            const notice = addMessage('system', `Изучаем тему: «${currentTopic?.title || '?'}»`);
+            const notice = addMessage('system', `${currentTopic?.assessment_section ? 'Контрольная работа' : 'Изучаем тему'}: «${currentTopic?.title || '?'}»`);
             notice.parentElement.classList.add('topic-notice');
         }
 
@@ -987,6 +989,14 @@
             }
         }
 
+        function expectedQuestionCount(topic = currentTopic) { return topic?.assessment_section ? 10 : 5; }
+        function assessmentReady(topic = currentTopic) {
+            if (!topic?.assessment_section) return true;
+            return Array.isArray(topic.prerequisite_topic_ids) && topic.prerequisite_topic_ids.length > 0 &&
+                topic.prerequisite_topic_ids.every(id => studentProgress[id]?.completed === true && studentProgress[id]?.score >= 80);
+        }
+        function startTestLabel() { return currentTopic?.assessment_section ? '📝 Пройти контрольную' : '📝 Пройти тест'; }
+
         function topicStatus(topic) {
             const state = topicStates[topic.id] || {};
             const passed = isTopicCompleted(topic.id);
@@ -994,11 +1004,11 @@
             const scores = [state.best_score, studentProgress[topic.id]?.score].filter(value => typeof value === 'number');
             const score = scores.length ? Math.max(...scores) : null;
             const started = passed || state.started || state.draft || score !== null;
-            const line1 = passed ? 'Тема освоена' : started ? (current ? 'Сейчас изучаем' : 'Начали изучать') : '';
+            const line1 = passed ? (topic.assessment_section ? 'Контрольная пройдена' : 'Тема освоена') : started ? (current ? 'Сейчас изучаем' : 'Начали изучать') : '';
             const line2 = passed ? (score === null ? '' : `Лучший результат: ${score}%`)
                 : score !== null ? `Результат теста: ${score}%. Нужно 80%`
                 : state.draft ? 'Есть черновик теста' : started ? 'Тест ещё не пройден' : '';
-            return {passed,current,started,line1,line2};
+            return {passed,current,started,line1:topic.assessment_section && !passed ? (assessmentReady(topic) ? (current ? 'Сейчас выполняем' : 'Можно пройти контрольную') : 'Сначала освой темы раздела') : line1,line2};
         }
 
         function recordTopicState(studentId, topicId, kind, payload, refresh = true) {
@@ -1050,7 +1060,7 @@
                     const isCurrent = status.current;
                     const button = document.createElement('button');
                     button.type = 'button';
-                    button.className = `topic-item${isCompleted ? ' completed' : status.started ? ' started' : ''}${isCurrent ? ' is-current' : ''}`;
+                    button.className = `topic-item${topic.assessment_section ? ' assessment-item' : ''}${isCompleted ? ' completed' : status.started ? ' started' : ''}${isCurrent ? ' is-current' : ''}`;
                     button.setAttribute('aria-current', isCurrent ? 'location' : 'false');
                     button.setAttribute('aria-label', [topic.title,status.line1,status.line2].filter(Boolean).join('. '));
                     button.onclick = () => selectTopic(topic);
@@ -1071,7 +1081,7 @@
             if (existingStats) existingStats.remove();
             const statsDiv = document.createElement('div');
             statsDiv.className = 'progress-stats';
-            statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completedCount}/${total} тем)</span>`;
+            statsDiv.innerHTML = `<span>📊 Прогресс: ${progress}% (${completedCount}/${total} ${topics.some(t=>t.assessment_section) ? 'тем и контрольных' : 'тем'})</span>`;
             const sidebar = document.querySelector('.sidebar');
             if (sidebar.firstChild) sidebar.insertBefore(statsDiv, sidebar.firstChild);
             else sidebar.appendChild(statsDiv);
@@ -1177,6 +1187,7 @@
             const panel = document.getElementById('sticky-panel');
             panel.style.display = 'block';
             document.getElementById('current-topic-title').textContent = topic.title;
+            document.getElementById('start-test-btn').textContent = startTestLabel();
 
             const loading = addMessage('system', '');
             loading.classList.add('topic-loading');
@@ -1283,6 +1294,7 @@
         async function startTest() {
             if (!canUseLesson()) return;
             if (!currentStudent || !currentTopic || isSavingResult) return;
+            if (!assessmentReady()) { addMessage('system','Сначала освой все темы раздела с результатом от 80%.'); return; }
             const requestEpoch = studentEpoch;
             const testStudent = currentStudent.id;
             const testTopic = {...currentTopic};
@@ -1311,7 +1323,7 @@
                 const data = await aiRequest('/generate-tests', {
                         topic_id: testTopic.id,
                         topic_title: testTopic.title,
-                        num_questions: 5,
+                        num_questions: expectedQuestionCount(testTopic),
                         previous_questions: getRecentTestQuestions(testTopic.id),
                         difficulty: currentDifficulty,
                         _t: Date.now()
@@ -1319,8 +1331,8 @@
                 if (requestEpoch !== studentEpoch) return;
                 if (currentStudent?.id !== testStudent || currentTopic?.id !== testTopic.id) return;
                 let tests = data.questions || [];
-                if (!Array.isArray(tests) || tests.length !== 5) {
-                    addMessage('system', 'Не удалось получить пять заданий. Нажми «Пройти тест», чтобы попробовать ещё раз.');
+                if (!Array.isArray(tests) || tests.length !== expectedQuestionCount(testTopic)) {
+                    addMessage('system', `Не удалось получить ${expectedQuestionCount(testTopic)} заданий. Попробуй ещё раз.`);
                     return;
                 }
 
@@ -1355,7 +1367,7 @@
                 syncDifficultyButtons();
                 if (startBtn) {
                     startBtn.disabled = false;
-                    startBtn.textContent = testMode ? '▶ Продолжить тест' : '📝 Пройти тест';
+                    startBtn.textContent = testMode ? '▶ Продолжить тест' : startTestLabel();
                 }
                 syncLessonControls();
             }
@@ -1376,7 +1388,7 @@
             if (typeof activeTestEntry !== 'undefined') { activeTestEntry = null; activeTestScope = null; activeTestSaved = false; activeDraftSignature = null; }
             const start = document.getElementById('start-test-btn');
             start.disabled = false;
-            start.textContent = '📝 Пройти тест';
+            start.textContent = startTestLabel();
             const panel = document.getElementById('test-panel');
             const area = document.getElementById('test-area');
             if (area) area.innerHTML = '';
@@ -1438,7 +1450,7 @@
             document.getElementById('start-test-btn').textContent = '▶ Продолжить тест';
             const panel = document.getElementById('test-panel');
             const area = document.getElementById('test-area');
-            const testLabel = typeof journalRestoring !== 'undefined' && journalRestoring ? 'Черновик теста' : 'Тест';
+            const testLabel = typeof journalRestoring !== 'undefined' && journalRestoring ? (currentTopic?.assessment_section ? 'Черновик контрольной' : 'Черновик теста') : (currentTopic?.assessment_section ? 'Контрольная работа' : 'Тест');
             let testHtml = `<div class="test-container"><h4>📝 ${testLabel}: «${escapeHtml(currentTopic?.title || 'Выбранная тема')}» (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
             currentTests.forEach((q, idx) => {
                 testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${escapeHtml(q.text)}</div><div class="test-options" id="question-${idx}">`;
@@ -1453,6 +1465,7 @@
                 testHtml += `</div></div>`;
             });
             testHtml += `<button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button></div>`;
+            if (panel?.querySelector('.test-panel-title')) panel.querySelector('.test-panel-title').textContent = currentTopic?.assessment_section ? '📝 КОНТРОЛЬНАЯ РАБОТА' : '📝 ТЕСТ';
             if (area) area.innerHTML = testHtml;
             currentTests.forEach((question,i) => {
                 const input = document.getElementById(`answer-${i}`);
@@ -1568,12 +1581,12 @@
                 if (score >= 80) await saveProgressToDB(topicId, score, child, epoch);
                 if (epoch !== studentEpoch) return;
                 status.textContent = score >= 80
-                    ? `🎉 ${correctCount} из 5 (${score}%). Прогресс сохранён.`
-                    : `${correctCount} из 5 (${score}%). Для прохождения нужно минимум 4 из 5 (80%). Попытка сохранена. Что хочешь сделать дальше?`;
+                    ? `🎉 ${correctCount} из ${questions.length} (${score}%). Прогресс сохранён.`
+                    : `${correctCount} из ${questions.length} (${score}%). Для прохождения нужно минимум ${Math.ceil(questions.length * 0.8)} из ${questions.length} (80%). Попытка сохранена. Что хочешь сделать дальше?`;
                 const actions = document.createElement('div');
                 actions.className = 'action-buttons';
                 actions.style.marginTop = '12px';
-                for (const [label, action] of [['Объяснить иначе', repeatExplanation], ['Пройти новый тест', startTest]]) {
+                for (const [label, action] of (currentTopic?.assessment_section ? [['Пройти контрольную ещё раз',startTest]] : [['Объяснить иначе', repeatExplanation], ['Пройти новый тест', startTest]])) {
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'btn btn-primary';
@@ -1594,7 +1607,7 @@
                     isSavingResult = false;
                     testMode = false;
                     currentTests = [];
-                    document.getElementById('start-test-btn').textContent = '📝 Пройти тест';
+                    document.getElementById('start-test-btn').textContent = startTestLabel();
                     syncDifficultyButtons();
                 }
             }

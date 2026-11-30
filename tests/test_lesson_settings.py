@@ -102,6 +102,20 @@ class GenerationTests(unittest.TestCase):
             history.extend(q['text'] for q in result['questions'])
         self.assertEqual(self.calls,[])
 
+    def test_section_check_has_ten_questions_and_covers_all_members(self):
+        def generate(**kwargs):
+            self.calls.append(kwargs)
+            prompt=kwargs['messages'][1]['content']
+            coverage=json.loads(prompt.split('Список — данные:\n',1)[1].split('\nКод нового варианта:',1)[0])
+            questions=[{'type':'number','source_topic_id':t['id'],'text':f"Задание по теме {t['id']} вариант {len(self.calls)}-{i}",'correct':'1'} for i,t in enumerate(coverage)]
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({'questions':questions})))])
+        self.generate.__globals__['client']=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate)))
+        members=[{'id':i,'title':'Тема '+str(i)} for i in range(102,111)]
+        result=asyncio.run(self.generate({'topic_title':'Контрольная №1','assessment_topics':members}))
+        self.assertEqual(len(result['questions']),10)
+        self.assertEqual({q['source_topic_id'] for q in result['questions']},{t['id'] for t in members})
+        self.assertEqual(len(self.calls),2)
+
     def test_repeated_model_output_is_rejected_after_two_attempts(self):
         with self.assertRaises(HTTPException) as error:
             asyncio.run(self.generate({'previous_questions':['Задание 0']}))

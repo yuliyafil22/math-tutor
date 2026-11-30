@@ -15,7 +15,7 @@ function resetActiveTest() {
     currentTests = []; userAnswers = []; testMode = false;
     document.getElementById('test-area').replaceChildren();
     document.getElementById('test-panel').style.display = 'none';
-    document.getElementById('start-test-btn').textContent = '📝 Пройти тест';
+    document.getElementById('start-test-btn').textContent = startTestLabel();
 }
 let journalPending = 0;
 let journalQueue = Promise.resolve();

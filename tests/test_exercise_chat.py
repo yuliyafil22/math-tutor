@@ -103,6 +103,24 @@ class ChatTests(unittest.TestCase):
         response=self.post()
         self.assertEqual(response.status_code,503);self.assertNotIn('private',response.text)
         self.assertEqual(self.calls,[])
+    def test_checkpoint_requires_all_prerequisites_and_uses_canonical_coverage(self):
+        self.db.rows['topics'][0]['class']=5
+        self.db.rows['topics'].append({'id':900001,'title':'Контрольная','class':5,'assessment_section':'natural','prerequisite_topic_ids':[102,103]})
+        self.db.rows['topics'].append({'id':103,'title':'Луч','class':5})
+        self.assertEqual(self.post('/generate-tests',topic_id=900001).status_code,403)
+        self.assertEqual(self.lessons,[])
+        self.db.rows['student_progress'].append({'student_id':CHILD_B,'topic_id':103,'score':100,'completed':True})
+        self.assertEqual(self.post('/generate-tests',topic_id=900001).status_code,403)
+        self.db.rows['student_progress'].append({'student_id':CHILD_A,'topic_id':103,'score':80,'completed':True})
+        self.assertEqual(self.post('/generate-tests',topic_id=900001,assessment_topics=[{'id':999,'title':'Injected'}]).status_code,200)
+        self.assertEqual(self.lessons[0]['assessment_topics'],[{'id':102,'title':'Числа'},{'id':103,'title':'Луч'}])
+    def test_checkpoint_instructions_do_not_call_model(self):
+        self.db.rows['topics'].append({'id':900001,'title':'Контрольная','class':5,'assessment_section':'natural','prerequisite_topic_ids':[102]})
+        response=self.post('/explain',topic_id=900001)
+        self.assertEqual(response.status_code,200)
+        self.assertIn('10 заданий',response.json()['explanation'])
+        self.assertEqual(self.calls,[]);self.assertEqual(self.lessons,[])
+
     def test_context_size_and_duplicates(self):
         rows=[{'kind':'question','payload':{'text':'текущий'}}]+[{'kind':'answer','payload':{'text':'x'*3000}} for _ in range(30)]
         history,_=conversation_context(rows,'текущий')

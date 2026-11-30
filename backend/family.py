@@ -91,8 +91,8 @@ class LessonEntry(BaseModel):
             questions = value.get('questions')
             if value.get('state') not in ('draft', 'completed', 'cancelled'):
                 raise ValueError('Неизвестное состояние теста')
-            if not isinstance(questions, list) or len(questions) != 5:
-                raise ValueError('Нужны пять вопросов')
+            if not isinstance(questions, list) or len(questions) not in (5,10):
+                raise ValueError('Нужны пять вопросов темы или десять контрольной')
             for question in questions:
                 if not isinstance(question, dict) or not isinstance(question.get('text'), str):
                     raise ValueError('Некорректный вопрос')
@@ -102,9 +102,9 @@ class LessonEntry(BaseModel):
                 if options is not None and (not isinstance(options, list) or len(options) != 4 or any(not isinstance(o,str) for o in options)):
                     raise ValueError('Некорректные варианты ответа')
             answers = value.get('answers', [])
-            if not isinstance(answers, list) or len(answers) > 5:
+            if not isinstance(answers, list) or len(answers) > len(questions):
                 raise ValueError('Некорректные ответы')
-            if value['state'] == 'completed' and (len(answers) != 5 or any(not isinstance(a,dict) or not isinstance(a.get('is_correct'),bool) for a in answers)):
+            if value['state'] == 'completed' and (len(answers) != len(questions) or any(not isinstance(a,dict) or not isinstance(a.get('is_correct'),bool) for a in answers)):
                 raise ValueError('Некорректный результат')
         return value
 

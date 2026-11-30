@@ -10,10 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, validator
 from starlette.concurrency import run_in_threadpool
 try:
+    from .assessments import assessment_members
     from .daily_quota import DailyAiQuota
     from .family import family_dependencies
     from .ai_policy import conversational_reply, model_messages, safe_answer, redirect, SECRET_OUTPUT
 except ImportError:
+    from assessments import assessment_members
     from daily_quota import DailyAiQuota
     from family import family_dependencies
     from ai_policy import conversational_reply, model_messages, safe_answer, redirect, SECRET_OUTPUT
@@ -73,12 +75,14 @@ def create_ai_router(db,auth,client,explain_handler,test_handler,limiter=None,da
     limiter=limiter or AiRateLimiter()
     daily_quota=daily_quota or DailyAiQuota(db)
 
-    def scope(request,owner):
+    def scope(request,owner,check_prerequisites=False):
         owned_child(request.student_id,owner)
-        topics=execute(db.table('topics').select('id,title,class').eq('id',request.topic_id))
+        topics=execute(db.table('topics').select('id,title,class,assessment_section,prerequisite_topic_ids').eq('id',request.topic_id))
         if not topics: raise HTTPException(404,'Тема не найдена')
         topic=topics[0]
         if topic.get('class') not in (1,2,3,4,5): raise HTTPException(422,'Материалы класса не поддерживаются')
+        if check_prerequisites and topic.get('assessment_section'):
+            topic['assessment_topics']=assessment_members(db,execute,topic,request.student_id)
         limiter.check(owner)
         daily_quota.check(owner)
         return topic
@@ -87,6 +91,8 @@ def create_ai_router(db,auth,client,explain_handler,test_handler,limiter=None,da
     async def explain(request:ExplainRequest,owner:str=Depends(adult)):
         if request.reexplain and not request.previous_explanation.strip(): raise HTTPException(422,'Нет предыдущего объяснения')
         topic=scope(request,owner)
+        if topic.get('assessment_section'):
+            return {'explanation': '### '+topic['title']+'\n\nПроверка знаний по всему разделу. Сначала освой все темы перед этой контрольной. Затем нажми «Пройти тест».\n\nВ работе 10 заданий. Для прохождения нужны минимум 8 правильных ответов (80%). Результат и попытки сохраняются отдельно от тем. Работу можно проходить повторно.'}
         result = await explain_handler({'topic_id':topic['id'],'topic_title':topic['title'],'grade':topic['class'],
             'reexplain':request.reexplain,'previous_explanation':request.previous_explanation})
         if SECRET_OUTPUT.search(str(result.get('explanation',''))): raise HTTPException(503,'Не удалось подготовить объяснение. Попробуй позже')
@@ -94,9 +100,10 @@ def create_ai_router(db,auth,client,explain_handler,test_handler,limiter=None,da
 
     @router.post('/generate-tests')
     async def tests(request:TestRequest,owner:str=Depends(adult)):
-        topic=scope(request,owner)
+        topic=scope(request,owner,check_prerequisites=True)
         result = await test_handler({'topic_id':topic['id'],'topic_title':topic['title'],'grade':topic['class'],
-            'difficulty':request.difficulty,'previous_questions':request.previous_questions})
+            'difficulty':request.difficulty,'previous_questions':request.previous_questions,
+            'assessment_topics':topic.get('assessment_topics')})
         if SECRET_OUTPUT.search(str(result)): raise HTTPException(503,'Не удалось подготовить тест. Попробуй позже')
         return result
 

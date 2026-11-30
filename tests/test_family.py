@@ -121,6 +121,17 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(len(states),501)
         self.assertTrue(states['501']['started'])
 
+    def test_ten_question_checkpoint_journal_is_saved(self):
+        questions=[{'type':'number','text':f'Question {i}','correct':'1'} for i in range(10)]
+        payload={'student_id':CHILD_A,'topic_id':900001,'id':CHILD_A,'kind':'test',
+            'payload':{'state':'draft','questions':questions,'answers':['1']+['']*9}}
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,200)
+        self.assertEqual(len(self.db.writes[-1][1]['payload']['questions']),10)
+        payload['payload'].update(state='completed',answers=[{'is_correct':i<8} for i in range(10)])
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,200)
+        payload['payload']['questions']=questions[:6]
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,422)
+
     def test_lesson_owner_and_size(self):
         payload = {'student_id': CHILD_B, 'topic_id':102, 'id': CHILD_A,
                    'kind':'explanation', 'payload':{'text':'Example'}}
