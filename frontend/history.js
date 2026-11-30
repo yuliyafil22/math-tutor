@@ -130,7 +130,7 @@ async function loadJournal(topic, epoch) {
             if (!Array.isArray(row.answers) || !row.answers.length) continue;
             if (recordedIds.has(row.answers[0].lesson_entry_id)) continue;
             entries.push({id:row.id,kind:'test',created_at:row.created_at,payload:{state:'completed',score:row.score,
-                answers:row.answers,questions:row.answers.map(a => ({text:a.question,correct:a.correctAnswer,options:a.options || null}))}});
+                answers:row.answers,questions:row.answers.map(a => ({text:a.question,correct:a.correctAnswer,correct_format:a.correct_format,options:a.options || null}))}});
         }
         if (data.entries.length < 100) break;
         offset += 100;
@@ -145,6 +145,7 @@ async function loadJournal(topic, epoch) {
             if (!p || typeof p !== 'object') continue;
             // Older entries rely on the server's child/topic filter. New entries also carry an explicit scope.
             if (entry.kind === 'test' && p.scope && (p.scope.student_id !== currentStudent.id || p.scope.topic_id !== topic.id)) continue;
+            if (entry.kind === 'test' && Array.isArray(p.questions)) rememberTestQuestions(topic.id, p.questions);
             const date = new Date(entry.created_at).toLocaleString('ru-RU');
             if (entry.kind === 'test' && Array.isArray(p.questions) && p.questions.length > 0 && p.questions.length <= 20) {
                 if (p.state === 'completed' && Array.isArray(p.answers) && p.answers.length === p.questions.length) {

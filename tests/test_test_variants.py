@@ -1,0 +1,47 @@
+"""Numerical invariants across many independently seeded variants; no network."""
+import sys
+import unittest
+import random
+import re
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
+from test_variants import comparison_test, ensure_new, numbers, shuffle_test
+from lesson_settings import validate_test_questions
+
+
+class VariantTests(unittest.TestCase):
+    def test_many_comparison_variants_have_correct_keys_and_fresh_numbers(self):
+        for level in ['medium','hard']:
+            previous=[]
+            for seed in range(100):
+                questions=comparison_test(level,previous[-50:],random.Random(seed))
+                validate_test_questions(questions)
+                ensure_new(questions,previous[-50:])
+                for q in questions:
+                    nums=list(map(int,re.findall(r'\d+',q['text'])))
+                    text=q['text'];answer=q['correct']
+                    if 'по возрастанию' in text or 'по убыванию' in text:
+                        self.assertEqual(answer,', '.join(map(str,sorted(nums,reverse='по убыванию' in text))))
+                    elif text.startswith('На сколько'):
+                        self.assertEqual(int(answer),abs(nums[0]-nums[1]))
+                    elif 'знак поставить' in text:
+                        a,b=(sum(nums[:2]),sum(nums[2:])) if 'выражениями' in text else nums
+                        self.assertEqual(answer,'>' if a>b else '<' if a<b else '=')
+                    else:
+                        if text.startswith('Вычисли'): nums=[sum(nums[:2]),sum(nums[2:])]
+                        expected=min(nums) if ('меньше' in text or 'наименьшее' in text) else max(nums)
+                        self.assertEqual(int(answer),expected)
+                previous.extend(q['text'] for q in questions)
+
+    def test_shuffle_preserves_letter_keys_and_inputs(self):
+        questions=[{'type':'choice','text':f'Вопрос {i}','options':['10','20','30','40'],'correct':'B'} for i in range(5)]
+        result=shuffle_test(questions,random.Random(17))
+        self.assertTrue(all(q['correct']=='20' and '20' in q['options'] for q in result))
+        self.assertEqual(questions[0]['correct'],'B')
+        self.assertNotEqual([q['text'] for q in result],[q['text'] for q in questions])
+
+    def test_reordered_options_or_reversed_numbers_are_still_repeats(self):
+        with self.assertRaises(ValueError):
+            ensure_new([{'text':'Что больше: 74 или 47?'}],['Сравни 47 и 74'])
+
+if __name__=='__main__': unittest.main()

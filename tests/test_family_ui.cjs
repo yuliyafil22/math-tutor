@@ -73,6 +73,15 @@ const b = {id: 'child-b', display_name: 'Александр', avatar: 'fox', gra
 context.a = a; context.b = b;
 
 (async () => {
+  run("currentStudent={id:'variant-a'};rememberTestQuestions(101,[{text:'Сравни 47 и 74'}])");
+  assert.equal(run('getRecentTestQuestions(101)[0]'),'Сравни 47 и 74');
+  assert.equal(run('getRecentTestQuestions(102).length'),0);
+  run("currentStudent={id:'variant-b'}");
+  assert.equal(run('getRecentTestQuestions(101).length'),0);
+  storage.clear();run('currentStudent=null');
+  assert.equal(run("isAnswerCorrect({options:['12, 34, 56','12, 56, 34','34, 12, 56','56, 34, 12'],correct:'12, 34, 56',correct_format:'value'},'12, 56, 34')"),false);
+  assert.equal(run("isAnswerCorrect({options:['B','C','A','D'],correct:'A',correct_format:'value'},'A')"),true);
+  assert.equal(run("isAnswerCorrect({correct:'2.5'},'2,5')"),true);
   run("topics=[{id:101,class_num:5,title:'Пройденная тема',order_num:1},{id:102,class_num:5,title:'Текущая тема',order_num:2}]; studentProgress={101:{completed:true}};currentTopic=topics[1];renderTopics()");
   let topicButtons=elements.get('topics-list').children.filter(e=>e.className?.includes('topic-item')).slice(-2);
   assert.match(topicButtons[0].className,/completed/);

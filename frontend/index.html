@@ -607,7 +607,6 @@
         let isSavingResult = false;
         let studentProgress = {};
 
-        let usedTestHashes = JSON.parse(localStorage.getItem('usedTestHashes') || '{}');
 
         function isTopicCompleted(topicId) {
             return studentProgress[topicId]?.completed === true;
@@ -658,20 +657,24 @@
             addMessage('system', `Следующий тест: ${level === 'medium' ? 'средний' : 'сложный'} уровень.`, false);
         }
 
+        // Only question text is retained; the key isolates child and topic, including across reloads of this tab.
+        function getRecentTestQuestions(topicId) {
+            try {
+                const value = JSON.parse(sessionStorage.getItem(`tutor-questions:${currentStudent.id}:${topicId}`) || '[]');
+                return Array.isArray(value) ? value.filter(text => typeof text === 'string').slice(-50).map(text => text.slice(0,800)) : [];
+            } catch (_) { return []; }
+        }
+
+        function rememberTestQuestions(topicId, questions) {
+            if (!currentStudent) return;
+            const texts = questions.map(question => question.text).filter(text => typeof text === 'string').map(text => text.slice(0,800));
+            const recent = [...new Set([...getRecentTestQuestions(topicId), ...texts])].slice(-50);
+            try { sessionStorage.setItem(`tutor-questions:${currentStudent.id}:${topicId}`, JSON.stringify(recent)); } catch (_) {}
+        }
+
         function getTestHash(topicId, questions) {
             const qTexts = questions.map(q => q.text).join('|');
             return `${currentStudent?.id || 'none'}-${topicId}-${currentDifficulty}-${qTexts.substring(0, 100)}`;
-        }
-
-        function isTestUsed(topicId, questions) {
-            const hash = getTestHash(topicId, questions);
-            return usedTestHashes[hash] === true;
-        }
-
-        function markTestUsed(topicId, questions) {
-            const hash = getTestHash(topicId, questions);
-            usedTestHashes[hash] = true;
-            localStorage.setItem('usedTestHashes', JSON.stringify(usedTestHashes));
         }
 
         function getOptionValueByLetter(question, letter) {
@@ -699,15 +702,17 @@
         function isAnswerCorrect(question, userAnswer) {
             let userValue = userAnswer;
             let correctValue = question.correct;
-            if (question.options && /^[A-D]$/i.test(correctValue)) {
+            if (question.options && question.correct_format !== 'value' && /^[A-D]$/i.test(correctValue)) {
                 correctValue = getOptionValueByLetter(question, correctValue);
             }
+            if (question.options) return String(userValue).trim() === String(correctValue).trim();
             const normalizedUser = normalizeAnswer(userValue);
             const normalizedCorrect = normalizeAnswer(correctValue);
             if (normalizedUser === normalizedCorrect) return true;
-            const userNum = parseFloat(normalizedUser);
-            const correctNum = parseFloat(normalizedCorrect);
-            if (!isNaN(userNum) && !isNaN(correctNum) && userNum === correctNum) return true;
+            const numeric = value => /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value);
+            if (numeric(normalizedUser) && numeric(normalizedCorrect)) {
+                return Number(normalizedUser.replace(',', '.')) === Number(normalizedCorrect.replace(',', '.'));
+            }
             return false;
         }
 
@@ -1280,6 +1285,7 @@
                         topic_id: testTopic.id,
                         topic_title: testTopic.title,
                         num_questions: 5,
+                        previous_questions: getRecentTestQuestions(testTopic.id),
                         difficulty: currentDifficulty,
                         _t: Date.now()
                     })
@@ -1293,8 +1299,8 @@
                     return;
                 }
 
+                rememberTestQuestions(testTopic.id, tests);
                 currentTests = tests;
-                markTestUsed(currentTopic.id, currentTests);
                 currentTests = currentTests.map(q => ({
                     ...q,
                     text: cleanQuestionText(q.text),
@@ -1411,7 +1417,7 @@
                 }
                 if (userAnswer !== null) {
                     const isCorrect = isAnswerCorrect(question, userAnswer);
-                    newAnswers.push({ lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
+                    newAnswers.push({ correct_format:question.correct_format, lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
                 }
             }
             if (!allAnswered) {
@@ -1427,7 +1433,7 @@
         function renderResultOptions(question, userAnswer) {
             if (!Array.isArray(question.options)) return '';
             let correctValue = String(question.correct).trim();
-            if (/^[A-D]$/i.test(correctValue)) correctValue = getOptionValueByLetter(question, correctValue);
+            if (question.correct_format !== 'value' && /^[A-D]$/i.test(correctValue)) correctValue = getOptionValueByLetter(question, correctValue);
             return '<ul class="result-options" aria-label="Варианты ответа">' + question.options.map((option, i) => {
                 const selected = String(option) === String(userAnswer);
                 const correct = String(option).trim() === String(correctValue).trim();
@@ -1448,7 +1454,7 @@
                 const userAnswer = answer.userAnswer;
                 const correctAnswer = answer.correctAnswer;
                 let displayCorrectAnswer = correctAnswer;
-                if (question.options && /^[A-D]$/i.test(correctAnswer)) {
+                if (question.options && question.correct_format !== 'value' && /^[A-D]$/i.test(correctAnswer)) {
                     const optionValue = getOptionValueByLetter(question, correctAnswer);
                     if (optionValue) displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
                 }
