@@ -21,13 +21,16 @@ class Query:
     def __init__(self, db, table):
         self.db, self.table, self.filters = db, table, {}
         self.payload = None
+        self.bounds = None
 
     def select(self, *_): return self
     def eq(self, key, value):
         self.filters[key] = value
         return self
     def order(self, *_): return self
-    def range(self, *_): return self
+    def range(self, start, end):
+        self.bounds=(start,end)
+        return self
     def upsert(self, payload, **_): return self.insert(payload)
     def insert(self, payload):
         self.payload = payload
@@ -38,7 +41,9 @@ class Query:
             self.db.writes.append((self.table, row))
             return SimpleNamespace(data=[row])
         rows = self.db.rows.get(self.table, [])
-        return SimpleNamespace(data=[r for r in rows if all(r.get(k) == v for k, v in self.filters.items())])
+        rows=[r for r in rows if all(r.get(k) == v for k, v in self.filters.items())]
+        if self.bounds: rows=rows[self.bounds[0]:self.bounds[1]+1]
+        return SimpleNamespace(data=rows)
 
 
 class Database:
@@ -75,6 +80,32 @@ class Auth:
 
 
 class FamilyTests(unittest.TestCase):
+    def test_sidebar_states_are_scoped_and_restore_failed_attempts(self):
+        self.db.rows['tutor_lesson_entries']=[
+            {'student_id':CHILD_A,'topic_id':101,'kind':'explanation','payload':{'text':'Example'}},
+            {'student_id':CHILD_A,'topic_id':103,'kind':'test','payload':{'state':'draft','answers':['0','','','','']}},
+            {'student_id':CHILD_A,'topic_id':104,'kind':'test','payload':{'state':'draft','answers':[]}},
+            {'student_id':CHILD_B,'topic_id':999,'kind':'explanation','payload':{'text':'Other family'}}]
+        self.db.rows['tutor_test_history']=[
+            {'student_id':CHILD_A,'topic_id':102,'score':60},
+            {'student_id':CHILD_A,'topic_id':102,'score':40},
+            {'student_id':CHILD_A,'topic_id':105,'score':0},
+            {'student_id':CHILD_B,'topic_id':999,'score':100}]
+        states=self.client.get(f'/get-progress?student_id={CHILD_A}',headers=self.headers).json()['topic_states']
+        self.assertTrue(states['101']['started'])
+        self.assertEqual(states['102']['best_score'],60)
+        self.assertTrue(states['103']['draft'])
+        self.assertFalse(states['104']['started'])
+        self.assertFalse(states['104']['draft'])
+        self.assertEqual(states['105']['best_score'],0)
+        self.assertNotIn('999',states)
+
+    def test_sidebar_summary_reads_past_the_first_page(self):
+        self.db.rows['tutor_lesson_entries']=[{'student_id':CHILD_A,'topic_id':i+1,'kind':'explanation'} for i in range(501)]
+        states=self.client.get(f'/get-progress?student_id={CHILD_A}',headers=self.headers).json()['topic_states']
+        self.assertEqual(len(states),501)
+        self.assertTrue(states['501']['started'])
+
     def test_lesson_owner_and_size(self):
         payload = {'student_id': CHILD_B, 'topic_id':102, 'id': CHILD_A,
                    'kind':'explanation', 'payload':{'text':'Example'}}

@@ -6,6 +6,10 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr, validator
+try:
+    from .topic_states import summarize_topic_states
+except ImportError:
+    from topic_states import summarize_topic_states
 
 
 class Credentials(BaseModel):
@@ -216,7 +220,19 @@ def create_family_router(db, auth):
         owned_child(student_id, owner_id)
         rows = execute(db.table("student_progress").select("topic_id, score, completed")
                        .eq("student_id", str(student_id)))
-        return {"progress": {row["topic_id"]: {
+        def read_pages(table, columns):
+            result, offset = [], 0
+            while True:
+                page = execute(db.table(table).select(columns).eq('student_id', str(student_id))
+                               .order('created_at').order('id').range(offset, offset + 499))
+                result.extend(page)
+                if len(page) < 500:
+                    return result
+                offset += 500
+        # Project JSON fields only: explanation text is not needed for the sidebar.
+        entries = read_pages('tutor_lesson_entries', 'student_id,topic_id,kind,state:payload->>state,score:payload->score,answers:payload->answers,scope:payload->scope')
+        attempts = read_pages('tutor_test_history', 'topic_id,score')
+        return {"topic_states": summarize_topic_states(entries, attempts), "progress": {row["topic_id"]: {
             "score": row["score"], "completed": row["completed"],
         } for row in rows}}
 

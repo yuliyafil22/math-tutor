@@ -38,6 +38,7 @@ function journalSave(kind, payload, id = journalId()) {
         try {
             const data = await familyRequest('/lesson-entries', {method:'POST', body:frozen});
             if (!data.success) throw new Error('Не сохранено');
+            recordTopicState(frozen.student_id,frozen.topic_id,frozen.kind,frozen.payload);
             journalFailed.delete(`${frozen.student_id}:${frozen.topic_id}:${frozen.id}`);
         } catch (_) {
             journalFailed.set(`${frozen.student_id}:${frozen.topic_id}:${frozen.id}`, frozen);
@@ -62,6 +63,7 @@ function journalSave(kind, payload, id = journalId()) {
 function journalMessage(sender, text, result) {
     if (journalRestoring || result || sender === 'system') return;
     const kind = sender === 'user' ? 'question' : text === currentExplanation ? 'explanation' : 'answer';
+    if (kind === 'explanation') recordTopicState(currentStudent.id,currentTopic.id,kind,{text});
     journalSave(kind, {text});
 }
 
@@ -146,6 +148,7 @@ async function loadJournal(topic, epoch) {
             // Older entries rely on the server's child/topic filter. New entries also carry an explicit scope.
             if (entry.kind === 'test' && p.scope && (p.scope.student_id !== currentStudent.id || p.scope.topic_id !== topic.id)) continue;
             if (entry.kind === 'test' && Array.isArray(p.questions)) rememberTestQuestions(topic.id, p.questions);
+            recordTopicState(currentStudent.id,topic.id,entry.kind,p,false);
             const date = new Date(entry.created_at).toLocaleString('ru-RU');
             if (entry.kind === 'test' && Array.isArray(p.questions) && p.questions.length > 0 && p.questions.length <= 20) {
                 if (p.state === 'completed' && Array.isArray(p.answers) && p.answers.length === p.questions.length) {
@@ -172,6 +175,7 @@ async function loadJournal(topic, epoch) {
     } finally {
         journalRestoring = false; journalReady = true;
         lessonReady = Boolean(currentExplanation || testMode);
+        renderTopics();
         syncLessonControls();
     }
     return Boolean(currentExplanation);

@@ -147,6 +147,7 @@ function resetStudent() {
     currentTests = [];
     userAnswers = [];
     studentProgress = {};
+    topicStates = {};
     topics = [];
     availableTopics = [];
     testMode = false;
@@ -225,10 +226,12 @@ function selectMaterialGrade(value) {
     // Invalidate old lesson responses while keeping this child's full progress.
     const child = currentStudent;
     const progress = studentProgress;
+    const states = topicStates;
     const loaded = availableTopics;
     resetStudent();
     currentStudent = child;
     studentProgress = progress;
+    topicStates = states;
     availableTopics = loaded;
     materialGrade = grade;
     selector.value = String(grade);
@@ -257,6 +260,7 @@ async function loadStudentProgress() {
     const data = await familyRequest(`/get-progress?student_id=${encodeURIComponent(child.id)}`);
     if (epoch !== studentEpoch) return;
     studentProgress = data.progress;
+    topicStates = data.topic_states || {};
 }
 
 async function saveProgressToDB(topicId, score, child, epoch) {
@@ -277,6 +281,7 @@ async function saveTestHistory(topicId, testHash, score, totalQuestions, answers
         score, total_questions: totalQuestions, answers,
     }});
     if (!data.success) throw new Error('История не сохранена');
+    recordTopicState(child.id,topicId,'test',{state:'completed',score});
 }
 
 async function initFamily() {

@@ -367,7 +367,7 @@
         /* Flexible workspace: reserve space for the lesson instead of outer gutters. */
         body { padding: clamp(6px, 1vw, 14px); }
         .container { width: 100%; max-width: none; gap: 12px; height: calc(100dvh - 28px); min-height: 0; }
-        .sidebar { flex: 0 0 clamp(230px, 20vw, 290px); width: auto; min-width: 0; padding: 14px; }
+        .sidebar { flex: 0 0 clamp(250px, 20vw, 290px); width: auto; min-width: 0; padding: 14px; }
         .main-area { min-width: 0; min-height: 0; gap: 10px; }
         .sticky-panel { position: relative; top: auto; padding: 9px 12px; border-radius: 16px; flex-shrink: 0; }
         .topic-header { gap: 10px; }
@@ -469,6 +469,15 @@
         .topic-item.is-current:hover { background:rgba(151,117,255,.27); }
         .topic-current-label { color:#e2d9ff; font-size:.78rem; font-weight:600; }
         @media(prefers-reduced-motion:reduce) { .topic-item { transition:none; } }
+        .topic-item { display:grid; grid-template-columns:26px minmax(0,1fr); gap:5px 10px; }
+        .topic-copy { display:contents; }
+        .topic-progress-mark { grid-column:1; grid-row:1; align-self:center; }
+        .topic-title { grid-column:2; }
+        .topic-status-line { grid-column:1 / -1; color:#c5d3e5; font-size:.75rem; white-space:nowrap; }
+        .topic-item.started { background:rgba(69,157,213,.15); }
+        .topic-item.started .topic-progress-mark { border-color:#9bd8ff; color:#9bd8ff; font-size:18px; }
+        .topic-item.is-current { background:rgba(151,117,255,.18); }
+        .topic-status-line.topic-current-label { color:#e2d9ff; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -606,6 +615,7 @@
         let studentEpoch = 0;
         let isSavingResult = false;
         let studentProgress = {};
+        let topicStates = {};
 
 
         function isTopicCompleted(topicId) {
@@ -974,6 +984,36 @@
             }
         }
 
+        function topicStatus(topic) {
+            const state = topicStates[topic.id] || {};
+            const passed = isTopicCompleted(topic.id);
+            const current = currentTopic?.id === topic.id;
+            const scores = [state.best_score, studentProgress[topic.id]?.score].filter(value => typeof value === 'number');
+            const score = scores.length ? Math.max(...scores) : null;
+            const started = passed || state.started || state.draft || score !== null;
+            const line1 = passed ? 'Тема освоена' : started ? (current ? 'Сейчас изучаем' : 'Начали изучать') : '';
+            const line2 = passed ? (score === null ? '' : `Лучший результат: ${score}%`)
+                : score !== null ? `Результат теста: ${score}%. Нужно 80%`
+                : state.draft ? 'Есть черновик теста' : started ? 'Тест ещё не пройден' : '';
+            return {passed,current,started,line1,line2};
+        }
+
+        function recordTopicState(studentId, topicId, kind, payload, refresh = true) {
+            if (currentStudent?.id !== studentId) return;
+            const state = topicStates[topicId] ||= {started:false,best_score:null,draft:false};
+            if (kind === 'explanation') state.started = true;
+            if (kind === 'test') {
+                if (payload.state === 'draft') state.draft = (payload.answers || []).some(answer => String(answer ?? '').trim() !== '');
+                if (state.draft) state.started = true;
+                if (payload.state === 'cancelled' || payload.state === 'completed') state.draft = false;
+                if (payload.state === 'completed' && typeof payload.score === 'number') {
+                    state.started = true;
+                    state.best_score = Math.max(state.best_score ?? 0,payload.score);
+                }
+            }
+            if (refresh) renderTopics();
+        }
+
         function renderTopics() {
             const container = document.getElementById('topics-list');
             container.innerHTML = '';
@@ -1003,16 +1043,18 @@
 
                 sortedTopics.forEach(topic => {
                     const isCompleted = isTopicCompleted(topic.id);
-                    const isCurrent = currentTopic?.id === topic.id;
+                    const status = topicStatus(topic);
+                    const isCurrent = status.current;
                     const button = document.createElement('button');
                     button.type = 'button';
-                    button.className = `topic-item${isCompleted ? ' completed' : ''}${isCurrent ? ' is-current' : ''}`;
+                    button.className = `topic-item${isCompleted ? ' completed' : status.started ? ' started' : ''}${isCurrent ? ' is-current' : ''}`;
                     button.setAttribute('aria-current', isCurrent ? 'location' : 'false');
-                    button.setAttribute('aria-label', `${topic.title}. ${isCompleted ? 'Пройдена' : 'Ещё не пройдена'}${isCurrent ? '. Сейчас изучаем' : ''}`);
+                    button.setAttribute('aria-label', [topic.title,status.line1,status.line2].filter(Boolean).join('. '));
                     button.onclick = () => selectTopic(topic);
-                    button.innerHTML = `<span class="topic-progress-mark" aria-hidden="true">${isCompleted ? '✓' : ''}</span>
+                    button.innerHTML = `<span class="topic-progress-mark" aria-hidden="true">${isCompleted ? '✓' : status.started ? '•' : ''}</span>
                         <span class="topic-copy"><span class="topic-title">${escapeHtml(topic.title)}</span>
-                        ${isCurrent ? '<span class="topic-current-label">Сейчас изучаем</span>' : ''}</span>`;
+                        ${status.line1 ? `<span class="topic-status-line${isCurrent && !isCompleted ? ' topic-current-label' : ''}">${escapeHtml(status.line1)}</span>` : ''}
+                        ${status.line2 ? `<span class="topic-status-line">${escapeHtml(status.line2)}</span>` : ''}</span>`;
                     container.appendChild(button);
                 });
             }
