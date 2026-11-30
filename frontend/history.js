@@ -154,7 +154,7 @@ async function loadJournal(topic, epoch) {
             if (entry.kind === 'test' && Array.isArray(p.questions) && p.questions.length > 0 && p.questions.length <= 20) {
                 if (p.state === 'completed' && Array.isArray(p.answers) && p.answers.length === p.questions.length) {
                     const content = addMessage('bot', renderTestResults(p.questions, p.answers), false, true);
-                    journalBlock(content, `Тест · ${p.score}% · ${date}`, false);
+                    journalBlock(content, `${topic.assessment_section ? 'Контрольная работа' : 'Тест'} · ${p.score}% · ${date}`, false);
                 } else if (p.state === 'draft' && Array.isArray(p.answers) && testHasAnswers(p.answers)) {
                     currentTests = p.questions; currentDifficulty = p.difficulty === 'hard' ? 'hard' : 'medium';
                     testMode = true; activeTestEntry = entry.id;
@@ -182,7 +182,7 @@ async function loadJournal(topic, epoch) {
                 if (exercise && typeof exerciseSolutions !== 'undefined' && exerciseSolutions.has(exerciseKey(exercise.exercise_number))) continue;
                 const content = addMessage(entry.kind === 'question' ? 'user' : 'bot', p.text);
                 if (exercise && entry.kind === 'answer') registerExerciseSolution(exercise,content,p.text);
-                journalBlock(content, `${entry.kind === 'explanation' ? 'Объяснение' : entry.kind === 'question' ? 'Твой вопрос' : 'Ответ тьютора'} · ${date}`, entry.id === explanations.at(-1)?.id);
+                journalBlock(content, `${entry.kind === 'explanation' ? (topic.assessment_section ? 'Как пройти контрольную' : 'Объяснение') : entry.kind === 'question' ? 'Твой вопрос' : 'Ответ тьютора'} · ${date}`, entry.id === explanations.at(-1)?.id);
                 if (exercise) {
                     const summary = content.closest?.('details')?.querySelector('summary');
                     if (summary) summary.textContent = `Задача №${exercise.exercise_number} · ${entry.kind === 'answer' ? 'Разбор решения' : 'Твой вопрос'} · ${date}`;

@@ -479,8 +479,19 @@
         .topic-item.is-current { background:rgba(151,117,255,.18); }
         .topic-status-line.topic-current-label { color:#e2d9ff; }
         .exercise-target { outline:2px solid #b6a0ff; outline-offset:3px; scroll-margin-top:12px; }
-        .topic-item.assessment-item { border-top:2px solid #a8a1ff; margin-top:14px; }
-        .assessment-item .topic-title { color:#ddd9ff; }
+        .topic-item.assessment-item { border:2px solid #9483cb; border-left:5px solid #b79cff; background:#302946; margin-top:16px; padding:12px; }
+        .topic-item.assessment-item .topic-title { color:#f0eaff; font-weight:700; }
+        .assessment-badge { grid-column:1 / -1; color:#e5d9ff; font-size:.65rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; margin-bottom:4px; }
+        .topic-item.assessment-item .topic-progress-mark { grid-row:2; border-color:#c4abff; background:#44365f; color:#efe5ff; }
+        .topic-item.assessment-item .topic-status-line { color:#dfd5ee; white-space:normal; overflow-wrap:anywhere; }
+        .topic-item.assessment-item.started { background:#3c3055; }
+        .topic-item.assessment-item:hover { background:#493962; }
+        .topic-item.assessment-item.completed { background:#253e4c; border-color:#78c7d3; border-left-color:#a9e3ea; }
+        .topic-item.assessment-item.completed .assessment-badge { color:#b8f3f6; }
+        .topic-item.assessment-item.completed .topic-progress-mark { color:#102b35; border-color:#a9e3ea; background:#a9e3ea; }
+        .topic-item.assessment-item.completed:hover { background:#2e4c5d; }
+        .topic-item.assessment-item.is-current { outline:2px solid #f2d990; outline-offset:2px; }
+        .topic-item.assessment-item:focus-visible { outline:3px solid #fff0bf; outline-offset:3px; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -955,7 +966,7 @@
             if (sender === 'bot' && autoSpeak) speakText(text);
             if (typeof journalMessage === 'function') {
                 journalMessage(sender, text, trustedResult, metadata);
-                if (!journalRestoring && sender !== 'system' && !trustedResult) journalBlock(content, sender === 'user' ? 'Твой вопрос' : text === currentExplanation ? 'Объяснение темы' : 'Ответ тьютора');
+                if (!journalRestoring && sender !== 'system' && !trustedResult) journalBlock(content, sender === 'user' ? 'Твой вопрос' : text === currentExplanation ? (currentTopic?.assessment_section ? 'Как пройти контрольную' : 'Объяснение темы') : 'Ответ тьютора');
             }
             return content;
         }
@@ -1065,7 +1076,7 @@
                     button.setAttribute('aria-label', [topic.title,status.line1,status.line2].filter(Boolean).join('. '));
                     button.onclick = () => selectTopic(topic);
                     button.innerHTML = `<span class="topic-progress-mark" aria-hidden="true">${isCompleted ? '✓' : status.started ? '•' : ''}</span>
-                        <span class="topic-copy"><span class="topic-title">${escapeHtml(topic.title)}</span>
+                        <span class="topic-copy">${topic.assessment_section ? '<span class="assessment-badge">▣ Контрольная работа</span>' : ''}<span class="topic-title">${escapeHtml(topic.title)}</span>
                         ${status.line1 ? `<span class="topic-status-line${isCurrent && !isCompleted ? ' topic-current-label' : ''}">${escapeHtml(status.line1)}</span>` : ''}
                         ${status.line2 ? `<span class="topic-status-line">${escapeHtml(status.line2)}</span>` : ''}</span>`;
                     container.appendChild(button);
@@ -1154,7 +1165,7 @@
             spinner.setAttribute('aria-hidden', 'true');
             const label = document.createElement('span'); label.textContent = text;
             const hint = document.createElement('small');
-            hint.textContent = 'Открываем занятие. Кнопки станут доступны после загрузки.';
+            hint.textContent = currentTopic?.assessment_section ? 'Подготавливаем контрольную. Кнопки станут доступны после загрузки.' : 'Открываем занятие. Кнопки станут доступны после загрузки.';
             hint.style.display = 'block'; hint.style.marginTop = '4px';
             label.appendChild(hint);
             content.appendChild(spinner); content.appendChild(label);
@@ -1201,7 +1212,7 @@
             if (requestEpoch !== studentEpoch) return;
 
             if (typeof loadJournal === 'function') {
-                setTopicLoadingLabel(loading, 'Загружаем историю занятий…');
+                setTopicLoadingLabel(loading, topic.assessment_section ? 'Открываем контрольную — загружаем предыдущие попытки…' : 'Загружаем историю занятий…');
                 try { if (await loadJournal(topic, requestEpoch)) return; }
                 catch (_) {
                     if (requestEpoch !== studentEpoch) return;
@@ -1211,7 +1222,7 @@
                     status.appendChild(retry); return;
                 }
             }
-            setTopicLoadingLabel(loading, 'Готовим объяснение темы…');
+            setTopicLoadingLabel(loading, topic.assessment_section ? 'Готовим инструкцию к контрольной…' : 'Готовим объяснение темы…');
             try {
                 const data = await aiRequest('/explain', { topic_id: topic.id, topic_title: topic.title });
                 if (requestEpoch !== studentEpoch) return;
@@ -1316,7 +1327,7 @@
                 startBtn.disabled = true;
                 startBtn.textContent = '⏳ Генерация...';
             }
-            const waiting = addMessage('system', `Готовим тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)…`, false);
+            const waiting = addMessage('system', `Готовим ${currentTopic?.assessment_section ? 'контрольную работу' : 'тест'} (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)…`, false);
             if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             try {
