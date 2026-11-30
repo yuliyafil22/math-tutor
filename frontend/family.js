@@ -138,6 +138,7 @@ function resetStudent() {
     studentEpoch++;
     currentStudent = null;
     currentTopic = null;
+    if (typeof clearExerciseHistory === 'function') clearExerciseHistory();
     currentExplanation = '';
     isOpeningTopic = false;
     lessonReady = false;

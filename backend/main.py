@@ -283,7 +283,7 @@ async def chat(request: ChatRequest):
 
     except Exception as e:
         print(f"❌ Ошибка в /chat: {e}")
-        return {"answer": "Извини, произошла ошибка при обработке ответа."}
+        raise HTTPException(503, "Не удалось подготовить ответ. Попробуй позже") from None
 
 
 # Family progress routes live in family.py.

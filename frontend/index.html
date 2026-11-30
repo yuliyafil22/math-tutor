@@ -478,6 +478,7 @@
         .topic-item.started .topic-progress-mark { border-color:#9bd8ff; color:#9bd8ff; font-size:18px; }
         .topic-item.is-current { background:rgba(151,117,255,.18); }
         .topic-status-line.topic-current-label { color:#e2d9ff; }
+        .exercise-target { outline:2px solid #b6a0ff; outline-offset:3px; scroll-margin-top:12px; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -591,6 +592,7 @@
 
     <script src="tutor-avatar.js"></script>
     <script src="voice-input.js"></script>
+    <script src="exercise-history.js"></script>
     <script>
         const API_URL = 'https://math-tutor-nqy3.onrender.com';
         let topics = [];
@@ -917,7 +919,7 @@
             example.replaceChildren(title, interactive);
         }
 
-        function addMessage(sender, text, autoSpeak = false, trustedResult = false) {
+        function addMessage(sender, text, autoSpeak = false, trustedResult = false, metadata = null) {
             const messagesDiv = document.getElementById('chat-messages');
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${sender === 'system' ? 'bot system' : sender}`;
@@ -950,7 +952,7 @@
             if (!isOpeningTopic && !(typeof journalRestoring !== 'undefined' && journalRestoring)) messagesDiv.scrollTop = messagesDiv.scrollHeight;
             if (sender === 'bot' && autoSpeak) speakText(text);
             if (typeof journalMessage === 'function') {
-                journalMessage(sender, text, trustedResult);
+                journalMessage(sender, text, trustedResult, metadata);
                 if (!journalRestoring && sender !== 'system' && !trustedResult) journalBlock(content, sender === 'user' ? 'Твой вопрос' : text === currentExplanation ? 'Объяснение темы' : 'Ответ тьютора');
             }
             return content;
@@ -959,6 +961,7 @@
         function clearChat() {
             stopSpeech();
             topicSpeechControls.clear();
+            if (typeof clearExerciseHistory === 'function') clearExerciseHistory();
             const messagesDiv = document.getElementById('chat-messages');
             const testPanel = document.getElementById('test-panel');
             messagesDiv.replaceChildren(testPanel);
@@ -1104,13 +1107,8 @@
                         const btn = document.createElement('button');
                         btn.className = 'exercise-badge-btn';
                         btn.textContent = `№${ex.exercise_number}`;
-                        btn.onclick = () => {
-                            const input = document.getElementById('question-input');
-                            if (input) {
-                                input.value = `Помоги решить №${ex.exercise_number}`;
-                                askQuestion();
-                            }
-                        };
+                        if (typeof topicExercises !== 'undefined') topicExercises.set(exerciseNumber(ex.exercise_number),ex);
+                        btn.onclick = () => openExercise(ex);
                         bar.appendChild(btn);
                     });
                 } else {
@@ -1566,7 +1564,7 @@
             }
         }
 
-        async function askQuestion() {
+        async function askQuestion(exercise = null) {
             if (isListening) {
                 if (typeof voiceStatus === 'function') voiceStatus('Сначала нажми «Закончить запись», затем проверь вопрос.');
                 return;
@@ -1577,14 +1575,20 @@
             const input = document.getElementById('question-input');
             const question = input.value.trim();
             if (!question || !currentStudent || !currentTopic) return;
-            addMessage('user', question);
-            input.value = '';
-            if (testMode) {
-                addMessage('system', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.', false);
+            if (testMode) return;
+            const metadata = typeof exerciseMetadata === 'function' ? exerciseMetadata(question,exercise) : null;
+            const solutionKey = metadata ? exerciseKey(metadata.exercise_number) : null;
+            if (solutionKey && exerciseSolutions.has(solutionKey)) {
+                input.value = '';
+                revealExercise(exerciseSolutions.get(solutionKey).content);
                 return;
             }
+            addMessage('user', question, false, false, metadata);
+            input.value = '';
             const waiting = addMessage('system', 'Думаю над твоим вопросом…', false);
             waiting.classList.add('tutor-thinking');
+            const pendingSolution = {content:waiting,pending:true};
+            if (solutionKey) exerciseSolutions.set(solutionKey,pendingSolution);
             if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             try {
@@ -1602,8 +1606,17 @@
                 if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
                 waiting.parentElement?.remove();
-                let answer = data.answer;
-                addMessage('bot', answer, false);
+                const answer = data.answer;
+                if (!response.ok || typeof answer !== 'string' || !answer.trim()) throw new Error('Ответ недоступен');
+                if (metadata && !validExerciseAnswer(answer)) throw new Error('Разбор недоступен');
+                const content = addMessage('bot', answer, false, false, metadata);
+                if (metadata) {
+                    registerExerciseSolution(metadata,content,answer);
+                    const details = content.closest?.('details');
+                    const summary = details?.querySelector('summary');
+                    if (summary) summary.textContent = `Задача №${metadata.exercise_number} · Разбор решения`;
+                    revealExercise(content);
+                }
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
@@ -1611,6 +1624,7 @@
                 addMessage('system', 'Ошибка соединения. Попробуй позже.', false);
             } finally {
                 waiting.parentElement?.remove();
+                if (solutionKey && exerciseSolutions.get(solutionKey) === pendingSolution) exerciseSolutions.delete(solutionKey);
                 if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             }
         }

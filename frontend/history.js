@@ -60,11 +60,11 @@ function journalSave(kind, payload, id = journalId()) {
     return id;
 }
 
-function journalMessage(sender, text, result) {
+function journalMessage(sender, text, result, metadata = null) {
     if (journalRestoring || result || sender === 'system') return;
-    const kind = sender === 'user' ? 'question' : text === currentExplanation ? 'explanation' : 'answer';
+    const kind = sender === 'user' ? 'question' : metadata?.exercise_number ? 'answer' : text === currentExplanation ? 'explanation' : 'answer';
     if (kind === 'explanation') recordTopicState(currentStudent.id,currentTopic.id,kind,{text});
-    journalSave(kind, {text});
+    journalSave(kind, {...(metadata || {}),text});
 }
 
 function journalBlock(content, label, open = true) {
@@ -142,6 +142,7 @@ async function loadJournal(topic, epoch) {
     try {
         const explanations = entries.filter(e => e.kind === 'explanation' && typeof e.payload?.text === 'string');
         currentExplanation = explanations.at(-1)?.payload.text || '';
+        let legacyExercise = null;
         for (const entry of entries) {
             const p = entry.payload;
             if (!p || typeof p !== 'object') continue;
@@ -167,8 +168,25 @@ async function loadJournal(topic, epoch) {
                     });
                 }
             } else if (typeof p.text === 'string') {
+                let exercise = p.exercise_number ? p : null;
+                if (typeof exactExerciseQuestion === 'function') {
+                    if (entry.kind === 'question') {
+                        const number = p.exercise_number || exactExerciseQuestion(p.text);
+                        legacyExercise = number ? {exercise_number:number,ambiguous:Boolean(legacyExercise)} : null;
+                        if (number) exercise = {exercise_number:number};
+                    } else if (entry.kind === 'answer') {
+                        if (!exercise && legacyExercise && !legacyExercise.ambiguous) exercise = legacyExercise;
+                        legacyExercise = null;
+                    } else legacyExercise = null;
+                }
+                if (exercise && typeof exerciseSolutions !== 'undefined' && exerciseSolutions.has(exerciseKey(exercise.exercise_number))) continue;
                 const content = addMessage(entry.kind === 'question' ? 'user' : 'bot', p.text);
+                if (exercise && entry.kind === 'answer') registerExerciseSolution(exercise,content,p.text);
                 journalBlock(content, `${entry.kind === 'explanation' ? 'Объяснение' : entry.kind === 'question' ? 'Твой вопрос' : 'Ответ тьютора'} · ${date}`, entry.id === explanations.at(-1)?.id);
+                if (exercise) {
+                    const summary = content.closest?.('details')?.querySelector('summary');
+                    if (summary) summary.textContent = `Задача №${exercise.exercise_number} · ${entry.kind === 'answer' ? 'Разбор решения' : 'Твой вопрос'} · ${date}`;
+                }
             }
         }
         document.getElementById('reexplain-btn').disabled = !currentExplanation;
