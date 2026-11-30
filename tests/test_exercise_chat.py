@@ -78,6 +78,31 @@ class ChatTests(unittest.TestCase):
         self.assertNotIn('private',r.text)
         self.failure=False;self.output='sk-'+'x'*25
         self.assertNotIn(self.output,self.post().text)
+    def test_daily_quota_blocks_all_routes_before_model(self):
+        from test_family import ADULT_A
+        self.db.quota_counts[ADULT_A]=100
+        for path in ['/chat','/explain','/generate-tests']:
+            response=self.post(path)
+            self.assertEqual(response.status_code,429)
+            self.assertIn('00:00',response.json()['detail'])
+        self.assertEqual(self.calls,[]);self.assertEqual(self.lessons,[])
+    def test_daily_quota_shared_across_routes_and_children(self):
+        from test_family import ADULT_A
+        self.db.rows['tutor_profiles'].append({'id':'20000000-0000-0000-0000-000000000003','owner_id':ADULT_A})
+        self.db.quota_counts[ADULT_A]=98
+        self.assertEqual(self.post('/explain').status_code,200)
+        self.assertEqual(self.post('/generate-tests',student_id='20000000-0000-0000-0000-000000000003').status_code,200)
+        self.assertEqual(self.post().status_code,429)
+        self.assertEqual(self.db.quota_counts[ADULT_A],100)
+    def test_unauthorized_and_invalid_scope_do_not_consume_daily_quota(self):
+        self.post(student_id=CHILD_B);self.post(topic_id=999)
+        self.assertEqual(self.db.quota_counts,{})
+    def test_quota_database_failure_does_not_call_model(self):
+        def fail(*args):raise RuntimeError('private db details')
+        self.db.rpc=fail
+        response=self.post()
+        self.assertEqual(response.status_code,503);self.assertNotIn('private',response.text)
+        self.assertEqual(self.calls,[])
     def test_context_size_and_duplicates(self):
         rows=[{'kind':'question','payload':{'text':'текущий'}}]+[{'kind':'answer','payload':{'text':'x'*3000}} for _ in range(30)]
         history,_=conversation_context(rows,'текущий')

@@ -1210,7 +1210,7 @@
                 addMessage('bot', currentExplanation, false);
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
-                const status = addMessage('system', 'Не удалось загрузить объяснение темы.', false);
+                const status = addMessage('system', error.message || 'Не удалось загрузить объяснение темы.', false);
                 const retry = document.createElement('button'); retry.textContent = 'Повторить загрузку';
                 retry.className = 'btn btn-secondary'; retry.onclick = () => selectTopic(topic);
                 status.appendChild(retry);
@@ -1255,7 +1255,7 @@
                     addMessage('bot', newExplanation, false);
                 } catch (error) {
                     if (requestEpoch !== studentEpoch) return;
-                    addMessage('system', 'Не удалось сгенерировать новое объяснение.', false);
+                    addMessage('system', error.message || 'Не удалось подготовить новое объяснение.', false);
                 } finally {
                     waiting.parentElement?.remove();
                     if (requestEpoch === studentEpoch) {
@@ -1346,7 +1346,7 @@
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
                 console.error('Ошибка генерации теста:', error);
-                addMessage('system', '❌ Не удалось сгенерировать тест. Попробуй другую тему.', false);
+                addMessage('system', error.message || 'Не удалось подготовить тест. Попробуй позже.', false);
             } finally {
                 waiting.parentElement?.remove();
                 if (requestEpoch !== studentEpoch) return;

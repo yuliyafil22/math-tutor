@@ -68,8 +68,15 @@ class Database:
             ],
         }
         self.writes = []
+        self.quota_counts = {}
     def table(self, table): return Query(self, table)
     def rpc(self, name, params):
+        if name == 'tutor_consume_daily_ai_quota':
+            owner=params['p_owner_id']
+            count=self.quota_counts.get(owner,0)
+            allowed=count < 100
+            if allowed:self.quota_counts[owner]=count+1
+            return SimpleNamespace(execute=lambda:SimpleNamespace(data=allowed))
         self.writes.append((name, params))
         return SimpleNamespace(execute=lambda: SimpleNamespace(data=[{"score": params["p_score"]}]))
 

@@ -10,9 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, validator
 from starlette.concurrency import run_in_threadpool
 try:
+    from .daily_quota import DailyAiQuota
     from .family import family_dependencies
     from .ai_policy import conversational_reply, model_messages, safe_answer, redirect, SECRET_OUTPUT
 except ImportError:
+    from daily_quota import DailyAiQuota
     from family import family_dependencies
     from ai_policy import conversational_reply, model_messages, safe_answer, redirect, SECRET_OUTPUT
 
@@ -66,9 +68,10 @@ class AiRateLimiter:
                 raise HTTPException(429,'Слишком много запросов. Немного подожди и попробуй ещё раз')
             times.append(now)
 
-def create_ai_router(db,auth,client,explain_handler,test_handler,limiter=None):
+def create_ai_router(db,auth,client,explain_handler,test_handler,limiter=None,daily_quota=None):
     router=APIRouter();adult,owned_child,execute=family_dependencies(db,auth)
     limiter=limiter or AiRateLimiter()
+    daily_quota=daily_quota or DailyAiQuota(db)
 
     def scope(request,owner):
         owned_child(request.student_id,owner)
@@ -77,12 +80,13 @@ def create_ai_router(db,auth,client,explain_handler,test_handler,limiter=None):
         topic=topics[0]
         if topic.get('class') not in (1,2,3,4,5): raise HTTPException(422,'Материалы класса не поддерживаются')
         limiter.check(owner)
+        daily_quota.check(owner)
         return topic
 
     @router.post('/explain')
     async def explain(request:ExplainRequest,owner:str=Depends(adult)):
-        topic=scope(request,owner)
         if request.reexplain and not request.previous_explanation.strip(): raise HTTPException(422,'Нет предыдущего объяснения')
+        topic=scope(request,owner)
         result = await explain_handler({'topic_id':topic['id'],'topic_title':topic['title'],'grade':topic['class'],
             'reexplain':request.reexplain,'previous_explanation':request.previous_explanation})
         if SECRET_OUTPUT.search(str(result.get('explanation',''))): raise HTTPException(503,'Не удалось подготовить объяснение. Попробуй позже')
