@@ -10,7 +10,8 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
+from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
+from checked_stories import replace_ai_story
 from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 
@@ -29,9 +30,9 @@ class GenerationTests(unittest.TestCase):
         tree = ast.parse((ROOT / 'backend/main.py').read_text(encoding='utf-8'))
         fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'generate_tests')
         fn.decorator_list = []
-        namespace = dict(json=json, re=re, HTTPException=HTTPException,
+        namespace = dict(replace_ai_story=replace_ai_story,json=json, re=re, HTTPException=HTTPException,
             arithmetic_test=arithmetic_test, notation_test=notation_test, comparison_test=comparison_test, ensure_new=ensure_new, previous_questions=previous_questions, shuffle_test=shuffle_test, variation_prompt=variation_prompt,
-            difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions, validate_problem_mix=validate_problem_mix,
+            difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions, validate_problem_mix=validate_problem_mix, validate_local_currency=validate_local_currency,
             client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate))))
         exec(compile(ast.Module(body=[fn], type_ignores=[]), '<offline generation>', 'exec'), namespace)
         self.generate = namespace['generate_tests']
@@ -42,14 +43,14 @@ class GenerationTests(unittest.TestCase):
         self.explain = namespace['explain_topic']
 
     def test_reexplain_includes_previous_answer_and_new_instruction(self):
-        asyncio.run(self.explain({'topic_title':'Числа', 'reexplain':True, 'previous_explanation':'Старый пример'}))
+        asyncio.run(self.explain({'topic_title':'Уравнения', 'reexplain':True, 'previous_explanation':'Старый пример'}))
         messages = self.calls[0]['messages']
         self.assertEqual(messages[2], {'role':'assistant','content':'Старый пример'})
         self.assertIn('Объясни ту же тему иначе', messages[3]['content'])
         self.assertIn('Используй новые примеры', messages[3]['content'])
 
     def test_initial_explanation_has_no_previous_context(self):
-        asyncio.run(self.explain({'topic_title':'Числа'}))
+        asyncio.run(self.explain({'topic_title':'Уравнения'}))
         self.assertEqual(len(self.calls[0]['messages']),2)
         self.assertIn('Главное запомнить',self.calls[0]['messages'][0]['content'])
         self.assertIn('без номеров',self.calls[0]['messages'][1]['content'])
@@ -61,12 +62,12 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(self.calls,[])
 
     def test_default_medium_is_in_model_prompt(self):
-        result = asyncio.run(self.generate({'topic_title':'Числа'}))
+        result = asyncio.run(self.generate({'topic_title':'Уравнения'}))
         self.assertEqual(result['difficulty'], 'medium')
         self.assertIn('Уровень: средний', self.calls[0]['messages'][1]['content'])
 
     def test_hard_is_in_model_prompt(self):
-        result = asyncio.run(self.generate({'topic_title':'Числа','difficulty':'hard'}))
+        result = asyncio.run(self.generate({'topic_title':'Уравнения','difficulty':'hard'}))
         self.assertEqual(result['difficulty'], 'hard')
         self.assertIn('Уровень: сложный', self.calls[0]['messages'][1]['content'])
 
@@ -111,7 +112,7 @@ class GenerationTests(unittest.TestCase):
             questions=[{'type':'number','source_topic_id':t['id'],'text':f"У школьной команды по теме {t['id']} появились новые данные в варианте {len(self.calls)}-{i}. По условию этой истории нужно определить итоговый результат команды.",'correct':'1','task_kind':'word_problem' if i==0 else 'exercise'} for i,t in enumerate(coverage)]
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({'questions':questions})))])
         self.generate.__globals__['client']=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate)))
-        members=[{'id':i,'title':'Тема '+str(i)} for i in range(102,111)]
+        members=[{'id':102+i,'title':title} for i,title in enumerate(['Запись натуральных чисел','Координатный луч','Сравнение натуральных чисел','Арифметика с натуральными числами','Выражения и упрощение','Уравнения','Формулы и вычисления','Решение текстовых задач','Последовательность натуральных чисел'])]
         result=asyncio.run(self.generate({'topic_title':'Контрольная №1','assessment_topics':members}))
         self.assertEqual(len(result['questions']),10)
         self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in result['questions']),2)
@@ -145,6 +146,29 @@ class GenerationTests(unittest.TestCase):
         self.assertIn('Исправление предыдущей попытки',self.calls[1]['messages'][1]['content'])
         self.assertIn('task_kind=word_problem',self.calls[1]['messages'][1]['content'])
         self.assertEqual(self.calls[1]['response_format'],{'type':'json_object'})
+
+    def test_ai_story_with_wrong_answer_is_replaced_not_trusted(self):
+        self.questions[0].update(text='Анна купила 3 книги по 150 рублей каждая и 2 тетради по 50 рублей. Сколько всего рублей она потратила?',correct='600',answer_verified=True)
+        result=asyncio.run(self.generate({'topic_title':'Решение текстовых задач','grade':5}))
+        story=result['questions'][-1]
+        self.assertEqual(story['task_kind'],'word_problem')
+        self.assertTrue(story['answer_verified'])
+        self.assertNotIn('Анна купила',story['text'])
+        import re
+        nums=list(map(int,re.findall(r'\d+',story['text'])))
+        self.assertEqual(int(story['correct']),nums[0]*nums[1]+nums[2]*nums[3])
+
+    def test_currency_guard_rejects_foreign_currency_in_text_and_options(self):
+        validate_local_currency([{'text':'Купили 3 книги по 150 тенге','correct':'450'}])
+        for text in ['150 рублей','50 долларов','10 евро','20 RUB','30 USD','5 EUR','100 ₽']:
+            with self.assertRaises(ValueError):validate_local_currency([{'text':text,'correct':'1'}])
+        with self.assertRaises(ValueError):validate_local_currency([{'text':'Стоимость?','correct':'150 рублей'}])
+        with self.assertRaises(ValueError):validate_local_currency([{'text':'Стоимость?','options':['150 рублей'],'correct':'1'}])
+    def test_model_currency_error_gets_specific_feedback(self):
+        self.questions[1]['text']='Купили 3 книги по 150 рублей, сколько всего заплатили?'
+        with self.assertRaises(HTTPException) as error:asyncio.run(self.generate({'topic_title':'Уравнения'}))
+        self.assertIn('тенге',error.exception.detail)
+        self.assertIn('Замени иностранную валюту',self.calls[1]['messages'][1]['content'])
 
     def test_missing_story_is_rejected_and_retry_is_bounded(self):
         self.questions[0]['task_kind']='exercise'

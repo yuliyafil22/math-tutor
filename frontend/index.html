@@ -270,7 +270,7 @@
         .test-container { background: rgba(0,0,0,0.3); border-radius: 15px; padding: 15px; margin: 10px 0; }
         .test-container h4 { color: #00ff9d; margin-bottom: 15px; }
         .test-question { margin-bottom: 20px; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 10px; }
-        .test-question-text { color: white; margin-bottom: 10px; font-weight: bold; }
+        .test-question-text { white-space:pre-line; line-height:1.6; color: white; margin-bottom: 10px; font-weight: bold; }
         .test-options { margin-left: 20px; }
         .test-option { display: block; margin: 8px 0; cursor: pointer; color: #ddd; }
         .test-option input { margin-right: 10px; }
@@ -724,9 +724,29 @@
             return normalized;
         }
 
+        function legacyPurchaseKey(question) {
+            if (question.options) return null;
+            const text = String(question.text || '').trim();
+            const match = /^(?:Задача:\s*)?[А-ЯЁ][а-яё]+\s+купила?\s+(\d{1,6})\s+книг(?:и|у)?\s+по\s+(\d{1,9})\s+(?:рублей|рубля|рубль|тенге)\s+каждая\s+и\s+(\d{1,6})\s+тетрад(?:и|ей|ь)\s+по\s+(\d{1,9})\s+(?:рублей|рубля|рубль|тенге)\.\s*Сколько\s+всего\s+(?:рублей|тенге)\s+она?\s+потратила?\?$/iu.exec(text);
+            if (!match) return null;
+            const total = Number(match[1])*Number(match[2])+Number(match[3])*Number(match[4]);
+            return Number.isSafeInteger(total) ? String(total) : null;
+        }
+
+        function exactRational(value) {
+            const text = String(value).trim().replace(',', '.');
+            if (text.length > 150) return null;
+            let match = /^([+-]?\d+)\/(\d+)$/.exec(text);
+            if (match) return BigInt(match[2]) === 0n ? null : [BigInt(match[1]),BigInt(match[2])];
+            match = /^([+-]?)(\d*)(?:\.(\d+))?$/.exec(text);
+            if (!match || (!match[2] && !match[3])) return null;
+            const scale = 10n ** BigInt((match[3] || '').length);
+            return [BigInt((match[1] || '') + (match[2] || '0') + (match[3] || '')),scale];
+        }
+
         function isAnswerCorrect(question, userAnswer) {
             let userValue = userAnswer;
-            let correctValue = question.correct;
+            let correctValue = legacyPurchaseKey(question) ?? question.correct;
             if (question.options && question.correct_format !== 'value' && /^[A-D]$/i.test(correctValue)) {
                 correctValue = getOptionValueByLetter(question, correctValue);
             }
@@ -734,6 +754,8 @@
             const normalizedUser = normalizeAnswer(userValue);
             const normalizedCorrect = normalizeAnswer(correctValue);
             if (normalizedUser === normalizedCorrect) return true;
+            const left = exactRational(normalizedUser), right = exactRational(normalizedCorrect);
+            if (left && right) return left[0]*right[1] === right[0]*left[1];
             const numeric = value => /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value);
             if (numeric(normalizedUser) && numeric(normalizedCorrect)) {
                 return Number(normalizedUser.replace(',', '.')) === Number(normalizedCorrect.replace(',', '.'));
@@ -1456,8 +1478,12 @@
         // End answer input formats.
 
         function questionDisplayText(question) {
-            if (question.task_kind !== 'word_problem') return question.text;
-            return 'Задача: ' + String(question.text).replace(/^\s*(?:текстовая\s+)?задача\s*[:.]\s*/i,'');
+            const localized = String(question.text).replace(/(^|[^\p{L}])рубл(?:ей|ями|ях|я|ь|и)(?=$|[^\p{L}])/giu,'$1тенге');
+            if (question.task_kind !== 'word_problem') return localized;
+            const text = localized.replace(/^\s*(?:текстовая\s+)?задача\s*[:.]\s*/i,'').trim();
+            const start = /(?:^|[.!?]\s+|\n+)(?=(?:На сколько|Во сколько|За сколько|Сколько|Какой|Какое|Какая|Какие|Какова|Каков|Каковы|Какую|Как|Чему|Насколько|Определи|Найди|Вычисли|Запиши|Укажи|Ответь|Что|Верно ли|Сможет ли)\s)/iu.exec(text);
+            const split = start ? start.index + start[0].length : 0;
+            return 'Задача:\n' + (split > 0 ? text.slice(0,split).trim() + '\n\n' + text.slice(split).trim() : text);
         }
 
         function displayTest() {
@@ -1502,6 +1528,12 @@
             let allAnswered = true;
             for (let i = 0; i < currentTests.length; i++) {
                 const question = currentTests[i];
+                const corrected = legacyPurchaseKey(question);
+                if (corrected !== null) { question.correct = corrected; question.answer_verified = true; }
+                if (question.task_kind === 'word_problem' && question.answer_verified !== true) {
+                    addMessage('system','Это старый вариант задачи без проверки ответа. Отмени этот черновик и создай новый тест.');
+                    return;
+                }
                 let userAnswer = null;
                 if (question.options) {
                     const selected = document.querySelector(`input[name="q${i}"]:checked`);

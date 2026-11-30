@@ -43,3 +43,13 @@ def validate_problem_mix(questions, expected=1):
     if len(stories)!=expected:
         raise ValueError('Неверное количество текстовых задач')
     return questions
+
+
+def validate_local_currency(questions):
+    import re
+    foreign = re.compile(r'\b(?:рубл\w*|доллар\w*|евро|RUB|USD|EUR)\b|[₽$€]',re.I)
+    for q in questions:
+        values=[q.get('text',''),*q.get('options',[]),str(q.get('correct',''))]
+        if any(foreign.search(value) for value in values):
+            raise ValueError('В денежных заданиях используй тенге')
+    return questions

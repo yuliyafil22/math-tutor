@@ -53,7 +53,7 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),co
   assert.ok(!elements.get('test-area').innerHTML.includes('word-problem-label'));
   assert.ok(elements.get('test-area').innerHTML.includes('9. Задача:'));
   assert.ok(elements.get('test-area').innerHTML.includes('10. Задача:'));
-  assert.equal(run("questionDisplayText({task_kind:'word_problem',text:'Задача: Условие'})"),'Задача: Условие');
+  assert.equal(run("questionDisplayText({task_kind:'word_problem',text:'Задача: Условие'})"),'Задача:\nУсловие');
   const writes=[];context.request=async(url,options)=>{if(options)writes.push({url,body:options.body});return {success:true,score:80};};
   run("userAnswers=currentTests.map((q,i)=>({task_kind:q.task_kind,question:q.text,userAnswer:i<8?'1':'2',correctAnswer:'1',is_correct:i<8}));familyRequest=request");
   await run('showTestResults()');await run('journalQueue');
@@ -63,6 +63,9 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),co
   assert.equal(run('studentProgress[102].score'),100,'Lesson progress is not overwritten');
   assert.equal(run('studentProgress[900001].score'),80);
   assert.equal(run("topicStatus(currentTopic).line1"),'Контрольная пройдена');
+  assert.equal(run("questionDisplayText({task_kind:'word_problem',text:'В клубе было 12 наборов. Для выставки взяли 5. Сколько наборов осталось?'})"),'Задача:\nВ клубе было 12 наборов. Для выставки взяли 5.\n\nСколько наборов осталось?');
+  assert.equal(run("questionDisplayText({task_kind:'word_problem',text:'На табло показано 235. Какое число получится после замены десятков нулём?'})"),'Задача:\nНа табло показано 235.\n\nКакое число получится после замены десятков нулём?');
+  assert.equal(run("questionDisplayText({task_kind:'exercise',text:'Вычисли: 2 + 3.'})"),'Вычисли: 2 + 3.');
   // A ten-answer draft must restore under the same child/checkpoint.
   context.request=async url=>({entries:url.startsWith('/test-history')?[]:[{id:'draft-check',kind:'test',created_at:'2026-11-30',payload:{state:'draft',questions:Array.from({length:10},(_,i)=>({type:'number',text:'Draft '+i,correct:'1'})),answers:['1','','','','','','','','','']}}]});
   run('familyRequest=request');await run('loadJournal(currentTopic,studentEpoch)');

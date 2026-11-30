@@ -114,7 +114,7 @@ def comparison_test(level, previous, rng=None):
         a,b=draw(),draw()
         story=f'В таблице школьного турнира указаны результаты в баллах: команда «Орбита» — {a}, команда «Вектор» — {b}. На сколько баллов различаются их результаты?'
         correct=abs(a-b)
-    questions.append({'type':'number','task_kind':'word_problem','text':story,'correct':str(correct)})
+    questions.append({'type':'number','task_kind':'word_problem','answer_verified':True,'text':story,'correct':str(correct)})
     ensure_new(questions,previous)
     validate_problem_mix(questions)
     return shuffle_test(questions,rng)
@@ -156,7 +156,7 @@ def notation_test(level, previous, rng=None):
             else:
                 text=f'На электронном табло музея показано число {n}. При сбое цифра в разряде {name} заменилась нулём, а остальные цифры сохранились. Какое число стало показывать табло?'
                 correct=n-digit*power
-            return {'type':'number','task_kind':'word_problem','text':text,'correct':str(correct)}
+            return {'type':'number','task_kind':'word_problem','answer_verified':True,'text':text,'correct':str(correct)}
         if skill == 'digits':
             text, correct = f'Сколько цифр в записи числа {n}?', len(str(n))
         elif skill == 'digit':
@@ -226,7 +226,7 @@ def arithmetic_test(level, previous, rng=None):
             extra=rng.randint(10,250)
             text=f'Для выставки робототехники подготовили по {kits} наборов для каждой из {teams} команд. Затем привезли ещё {extra} наборов, после чего {reserve} наборов отложили в резерв. Сколько наборов осталось для участников выставки?'
             correct=kits*teams+extra-reserve
-        questions.append({'type':'number','task_kind':'word_problem','text':text,'correct':str(correct)})
+        questions.append({'type':'number','task_kind':'word_problem','answer_verified':True,'text':text,'correct':str(correct)})
         try: ensure_new(questions,previous)
         except ValueError: continue
         validate_problem_mix(questions)

@@ -10,14 +10,16 @@ from dotenv import load_dotenv
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 try:
+    from .checked_stories import replace_ai_story
     from .family import AuthGateway, create_family_router
     from .safe_ai import create_ai_router
-    from .lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
+    from .lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
     from .test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 except ImportError:
+    from checked_stories import replace_ai_story
     from family import AuthGateway, create_family_router
     from safe_ai import create_ai_router
-    from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
+    from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
     from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 load_dotenv()
@@ -67,6 +69,7 @@ SYSTEM_PROMPT = """
 
 ВАЖНЫЕ ПРАВИЛА ОБЪЯСНЕНИЯ:
 1. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО использовать банальные детские примеры (конфеты, яблоки, кубики Lego, игрушки). Ученик учится в 5 классе и вырос из этого.
+Денежные примеры и задачи составляй в тенге (Казахстан), не в рублях, долларах или евро.
 2. Используй интересные жизненные аналогии (игры, спорт, космос, гаджеты, финансы).
 
 ТРЕБОВАНИЯ К ВИЗУАЛЬНОМУ ОФОРМЛЕНИЮ ОТВЕТА (КРАЙНЕ ВАЖНО):
@@ -217,6 +220,7 @@ async def generate_tests(request: dict):
         prompt = f"""Ты — опытный учитель математики.
 Сгенерируй {num_questions} тестов ПО ТЕМЕ: "{topic_title}". Материалы {request.get("grade",5)} класса.
 {level_instruction}
+Все денежные условия, варианты и ответы — в тенге (Казахстан). Не используй рубли, доллары или евро.
 Состав: ровно четыре обычных задания и одна текстовая задача с task_kind="word_problem".
 Для остальных заданий укажи task_kind="exercise". Тип ответа type остаётся choice или number.
 Текстовая задача — связная короткая история с контекстом, данными и конкретным вопросом, минимум 12 слов.
@@ -242,11 +246,15 @@ async def generate_tests(request: dict):
             'format':'Не удалось получить пять корректно оформленных заданий. Попробуй ещё раз.',
             'story':'Не удалось составить тест с одной текстовой задачей. Попробуй ещё раз.',
             'coverage':'Не удалось охватить все темы контрольной. Попробуй ещё раз.',
+            'answer_key':'Не удалось подготовить задачу с проверенным ответом. Попробуй ещё раз.',
+            'currency':'Не удалось подготовить денежные задания в тенге. Попробуй ещё раз.',
             'repeat':'Не удалось подобрать новые задания вместо повторов. Попробуй ещё раз.'}
         repair_instructions={
             'format':'Верни JSON с ровно пятью корректными заданиями: type, task_kind, text, correct; у choice четыре разных options и правильный ответ из них.',
             'story':'В предыдущем варианте неверный состав. Нужны ровно четыре task_kind=exercise и одна task_kind=word_problem; у задачи связное условие минимум 12 слов.',
             'coverage':'В предыдущем варианте не совпал source_topic_id. Следуй списку тем: ровно по одному заданию на каждый элемент.',
+            'answer_key':'Выбери текстовую задачу строго по одной из указанных тем и укажи её source_topic_id, если дан список тем.',
+            'currency':'Замени иностранную валюту в условии, вариантах и ответе на тенге. Составь задачу о ценах в Казахстане, сохраняя правильные вычисления.',
             'repeat':'В предыдущем варианте повторены задания или числовые данные. Выбери другие исходные числа, пересчитай ответы и не копируй историю.'}
         for attempt in range(2):
             response = client.chat.completions.create(
@@ -275,6 +283,14 @@ async def generate_tests(request: dict):
                     stage='coverage'
                     if sorted(q.get('source_topic_id',-1) for q in questions)!=sorted(t['id'] for t in coverage):
                         raise ValueError('Неполный охват тем')
+                stage='answer_key'
+                if request.get('grade',5)==5 and topic_title:
+                    questions=replace_ai_story(questions,topic_title,previous,coverage,level=difficulty)
+                    validate_test_questions(questions)
+                    validate_problem_mix(questions)
+                stage='currency'
+                validate_local_currency(questions)
+                if coverage:
                     stage='repeat'
                     texts=[re.sub(r'\W+','',q['text'].lower()) for q in questions]
                     old={re.sub(r'\W+','',text.lower()) for text in previous}
