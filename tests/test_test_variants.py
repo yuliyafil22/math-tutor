@@ -19,6 +19,7 @@ class VariantTests(unittest.TestCase):
                 questions=comparison_test(level,previous[-50:],random.Random(seed))
                 validate_test_questions(questions)
                 self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in questions),1)
+                self.assertEqual(questions[-1]['task_kind'],'word_problem')
                 ensure_new(questions,previous[-50:])
                 for q in questions:
                     nums=list(map(int,re.findall(r'\d+',q['text'])))
@@ -47,6 +48,7 @@ class VariantTests(unittest.TestCase):
                 questions=notation_test(level,history[-50:],random.Random(seed))
                 validate_test_questions(questions)
                 self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in questions),1)
+                self.assertEqual(questions[-1]['task_kind'],'word_problem')
                 ensure_new(questions,history[-50:])
                 for q in questions:
                     text=q['text'];values=list(map(int,re.findall(r'\d+',text)))
@@ -83,6 +85,7 @@ class VariantTests(unittest.TestCase):
                 questions=arithmetic_test(level,history[-50:],random.Random(seed))
                 validate_test_questions(questions);ensure_new(questions,history[-50:])
                 self.assertEqual(sum(q['task_kind']=='word_problem' for q in questions),1)
+                self.assertEqual(questions[-1]['task_kind'],'word_problem')
                 for q in questions:
                     if q['task_kind']=='word_problem':
                         values=list(map(int,re.findall(r'\d+',q['text'])))

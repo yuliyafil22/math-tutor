@@ -202,6 +202,7 @@ async def generate_tests(request: dict):
                     'coverage_topics':slots[offset:offset+5]})
                 questions.extend(batch['questions'])
             validate_problem_mix(questions,expected=2)
+            questions.sort(key=lambda q:q.get('task_kind')=='word_problem')
             return {'questions':questions,'difficulty':difficulty}
         coverage=request.get('coverage_topics')
         num_questions = 5  # Fixed topic check, regardless of old client request count.

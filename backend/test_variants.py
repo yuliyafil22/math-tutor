@@ -50,6 +50,7 @@ def shuffle_test(questions, rng=None):
             question['correct_format'] = 'value'
             rng.shuffle(question['options'])
     rng.shuffle(result)
+    result.sort(key=lambda q:q.get('task_kind')=='word_problem')
     return result
 
 

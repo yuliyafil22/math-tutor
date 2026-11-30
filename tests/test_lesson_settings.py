@@ -115,6 +115,8 @@ class GenerationTests(unittest.TestCase):
         result=asyncio.run(self.generate({'topic_title':'Контрольная №1','assessment_topics':members}))
         self.assertEqual(len(result['questions']),10)
         self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in result['questions']),2)
+        self.assertTrue(all(q['task_kind']=='exercise' for q in result['questions'][:8]))
+        self.assertTrue(all(q['task_kind']=='word_problem' for q in result['questions'][8:]))
         self.assertEqual({q['source_topic_id'] for q in result['questions']},{t['id'] for t in members})
         self.assertEqual(len(self.calls),2)
 
