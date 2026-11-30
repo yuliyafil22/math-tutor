@@ -661,6 +661,8 @@
             const disableQuestion = blocked || busy || testMode;
             document.getElementById('reexplain-btn').disabled = blocked || busy || testMode || !currentExplanation || isListening || Boolean(currentTopic?.assessment_section);
             document.getElementById('start-test-btn').disabled = blocked || busy || isListening || !assessmentReady();
+            document.getElementById('speech-toggle-btn').hidden = Boolean(currentTopic?.assessment_section);
+            document.getElementById('speech-stop-btn').hidden = Boolean(currentTopic?.assessment_section) || speechState === 'idle';
             document.getElementById('speech-toggle-btn').disabled = blocked || !currentExplanation || isListening;
             document.getElementById('voice-input-btn').disabled = isListening
                 ? Boolean(typeof voiceSession !== 'undefined' && voiceSession?.stopping)
@@ -979,7 +981,7 @@
             else content.textContent = text;
             if (sender === 'bot' && !trustedResult) enhancePlaceValueExample(content);
             messageDiv.appendChild(content);
-            if (sender === 'bot' && !trustedResult && text === currentExplanation) {
+            if (sender === 'bot' && !trustedResult && text === currentExplanation && !currentTopic?.assessment_section) {
                 const button = document.createElement('button');
                 const stop = document.createElement('button');
                 stop.type = button.type = 'button';
