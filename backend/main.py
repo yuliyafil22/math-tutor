@@ -12,12 +12,12 @@ from fastapi.responses import JSONResponse
 try:
     from .family import AuthGateway, create_family_router
     from .safe_ai import create_ai_router
-    from .lesson_settings import difficulty_instruction, validate_test_questions
+    from .lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
     from .test_variants import notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 except ImportError:
     from family import AuthGateway, create_family_router
     from safe_ai import create_ai_router
-    from lesson_settings import difficulty_instruction, validate_test_questions
+    from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
     from test_variants import notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 load_dotenv()
@@ -201,6 +201,7 @@ async def generate_tests(request: dict):
                     'previous_questions':(previous+[q['text'] for q in questions])[-50:],
                     'coverage_topics':slots[offset:offset+5]})
                 questions.extend(batch['questions'])
+            validate_problem_mix(questions,expected=2)
             return {'questions':questions,'difficulty':difficulty}
         coverage=request.get('coverage_topics')
         num_questions = 5  # Fixed topic check, regardless of old client request count.
@@ -213,6 +214,13 @@ async def generate_tests(request: dict):
         prompt = f"""Ты — опытный учитель математики.
 Сгенерируй {num_questions} тестов ПО ТЕМЕ: "{topic_title}". Материалы {request.get("grade",5)} класса.
 {level_instruction}
+Состав: ровно четыре обычных задания и одна текстовая задача с task_kind="word_problem".
+Для остальных заданий укажи task_kind="exercise". Тип ответа type остаётся choice или number.
+Текстовая задача — связная короткая история с контекстом, данными и конкретным вопросом, минимум 12 слов.
+Ребёнок должен понять условие и выбрать математические действия по изучаемой теме.
+Не выдавай голый пример, уравнение или определение за текстовую задачу. Не показывай решение и ответ в условии.
+Правильный ответ — итоговое значение без единиц измерения; нужные единицы укажи в вопросе.
+На среднем уровне используй один-два шага, на сложном — несколько связанных шагов в пределах темы и класса.
 Верни ТОЛЬКО JSON с вопросами по этой теме:
 {{
     "questions": [
@@ -238,6 +246,7 @@ async def generate_tests(request: dict):
                 continue
             try:
                 questions = validate_test_questions(json.loads(json_match.group()).get('questions'))
+                validate_problem_mix(questions)
                 if coverage:
                     if sorted(q.get('source_topic_id',-1) for q in questions)!=sorted(t['id'] for t in coverage):
                         raise ValueError('Неполный охват тем')

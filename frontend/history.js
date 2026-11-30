@@ -132,7 +132,7 @@ async function loadJournal(topic, epoch) {
             if (!Array.isArray(row.answers) || !row.answers.length) continue;
             if (recordedIds.has(row.answers[0].lesson_entry_id)) continue;
             entries.push({id:row.id,kind:'test',created_at:row.created_at,payload:{state:'completed',score:row.score,
-                answers:row.answers,questions:row.answers.map(a => ({text:a.question,correct:a.correctAnswer,correct_format:a.correct_format,options:a.options || null}))}});
+                answers:row.answers,questions:row.answers.map(a => ({task_kind:a.task_kind,text:a.question,correct:a.correctAnswer,correct_format:a.correct_format,options:a.options || null}))}});
         }
         if (data.entries.length < 100) break;
         offset += 100;

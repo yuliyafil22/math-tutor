@@ -492,6 +492,7 @@
         .topic-item.assessment-item.completed:hover { background:#2e4c5d; }
         .topic-item.assessment-item.is-current { outline:2px solid #f2d990; outline-offset:2px; }
         .topic-item.assessment-item:focus-visible { outline:3px solid #fff0bf; outline-offset:3px; }
+        .word-problem-label { display:inline-block; margin:6px 0 10px; padding:4px 9px; border:1px solid #acbfff; border-radius:8px; color:#e5ecff; font-size:.8rem; font-weight:600; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -1464,7 +1465,7 @@
             const testLabel = typeof journalRestoring !== 'undefined' && journalRestoring ? (currentTopic?.assessment_section ? 'Черновик контрольной' : 'Черновик теста') : (currentTopic?.assessment_section ? 'Контрольная работа' : 'Тест');
             let testHtml = `<div class="test-container"><h4>📝 ${testLabel}: «${escapeHtml(currentTopic?.title || 'Выбранная тема')}» (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
             currentTests.forEach((q, idx) => {
-                testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${escapeHtml(q.text)}</div><div class="test-options" id="question-${idx}">`;
+                testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${escapeHtml(q.text)}</div>${q.task_kind === 'word_problem' ? '<span class="word-problem-label">Текстовая задача</span>' : ''}<div class="test-options" id="question-${idx}">`;
                 if (q.options) {
                     q.options.forEach((opt, optIdx) => {
                         const letter = String.fromCharCode(65 + optIdx);
@@ -1517,7 +1518,7 @@
                 }
                 if (userAnswer !== null) {
                     const isCorrect = isAnswerCorrect(question, userAnswer);
-                    newAnswers.push({ correct_format:question.correct_format, lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
+                    newAnswers.push({ task_kind:question.task_kind, correct_format:question.correct_format, lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
                 }
             }
             if (!allAnswered) {
@@ -1559,7 +1560,7 @@
                     if (optionValue) displayCorrectAnswer = `${correctAnswer} (${optionValue})`;
                 }
                 resultsHtml += `<div class="test-question" style="border-left: 4px solid ${isCorrect ? '#28a745' : '#e74c3c'}">
-                    <div class="test-question-text">${idx + 1}. ${escapeHtml(question.text)}</div>
+                    <div class="test-question-text">${idx + 1}. ${escapeHtml(question.text)}</div>${question.task_kind === 'word_problem' ? '<span class="word-problem-label">Текстовая задача</span>' : ''}
                     ${renderResultOptions(question, userAnswer)}
                     <div style="margin-left:20px;"><span style="color: ${isCorrect ? '#00ff9d' : '#ff6b6b'}">Твой ответ: ${escapeHtml(userAnswer)}</span>
                     ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${escapeHtml(displayCorrectAnswer)}</span>` : ''}</div></div>`;

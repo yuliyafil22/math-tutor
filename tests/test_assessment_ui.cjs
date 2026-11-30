@@ -47,13 +47,15 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),co
   run('syncLessonControls()');assert.equal(elements.get('start-test-btn').disabled,true);
   run("studentProgress={102:{completed:true,score:100},103:{completed:true,score:80}};syncLessonControls()");
   assert.equal(elements.get('start-test-btn').disabled,false);
-  let generated=0;context.generate=async()=>{generated++;return {questions:Array.from({length:10},(_,i)=>({type:'number',text:'Контрольная '+i,correct:'1'}))};};
+  let generated=0;context.generate=async()=>{generated++;return {questions:Array.from({length:10},(_,i)=>({type:'number',task_kind:i%5===0?'word_problem':'exercise',text:'Контрольная '+i,correct:'1'}))};};
   run('aiRequest=generate');await run('startTest()');
   assert.equal(generated,1);assert.equal(run('currentTests.length'),10);assert.equal(run('testMode'),true);
+  assert.equal((elements.get('test-area').innerHTML.match(/word-problem-label/g)||[]).length,2);
   const writes=[];context.request=async(url,options)=>{if(options)writes.push({url,body:options.body});return {success:true,score:80};};
-  run("userAnswers=currentTests.map((q,i)=>({question:q.text,userAnswer:i<8?'1':'2',correctAnswer:'1',is_correct:i<8}));familyRequest=request");
+  run("userAnswers=currentTests.map((q,i)=>({task_kind:q.task_kind,question:q.text,userAnswer:i<8?'1':'2',correctAnswer:'1',is_correct:i<8}));familyRequest=request");
   await run('showTestResults()');await run('journalQueue');
   assert.ok(writes.some(w=>w.url==='/save-test-history'&&w.body.total_questions===10&&w.body.score===80));
+  assert.ok(writes.some(w=>w.url==='/save-test-history'&&w.body.answers[0].task_kind==='word_problem'));
   assert.ok(writes.some(w=>w.url==='/save-progress'&&w.body.topic_id===900001));
   assert.equal(run('studentProgress[102].score'),100,'Lesson progress is not overwritten');
   assert.equal(run('studentProgress[900001].score'),80);

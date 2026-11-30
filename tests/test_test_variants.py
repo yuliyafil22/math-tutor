@@ -16,11 +16,15 @@ class VariantTests(unittest.TestCase):
             for seed in range(100):
                 questions=comparison_test(level,previous[-50:],random.Random(seed))
                 validate_test_questions(questions)
+                self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in questions),1)
                 ensure_new(questions,previous[-50:])
                 for q in questions:
                     nums=list(map(int,re.findall(r'\d+',q['text'])))
                     text=q['text'];answer=q['correct']
-                    if 'по возрастанию' in text or 'по убыванию' in text:
+                    if q.get('task_kind')=='word_problem':
+                        expected=abs(sum(nums[:2])-sum(nums[2:])) if level=='hard' else abs(nums[0]-nums[1])
+                        self.assertEqual(int(answer),expected)
+                    elif 'по возрастанию' in text or 'по убыванию' in text:
                         self.assertEqual(answer,', '.join(map(str,sorted(nums,reverse='по убыванию' in text))))
                     elif text.startswith('На сколько'):
                         self.assertEqual(int(answer),abs(nums[0]-nums[1]))
@@ -40,10 +44,13 @@ class VariantTests(unittest.TestCase):
             for seed in range(100):
                 questions=notation_test(level,history[-50:],random.Random(seed))
                 validate_test_questions(questions)
+                self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in questions),1)
                 ensure_new(questions,history[-50:])
                 for q in questions:
                     text=q['text'];values=list(map(int,re.findall(r'\d+',text)))
-                    if text.startswith('Сколько цифр'):
+                    if q.get('task_kind')=='word_problem' and level=='hard':
+                        expected=(values[0]//1000)*1000+values[0]%10
+                    elif text.startswith('Сколько цифр'):
                         expected=len(str(values[0]))
                     elif text.startswith('Запиши одним числом'):
                         expected=sum(values)

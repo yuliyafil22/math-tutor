@@ -5,7 +5,7 @@ import random
 import re
 import uuid
 
-from lesson_settings import validate_test_questions
+from lesson_settings import validate_test_questions, validate_problem_mix
 
 RNG = random.SystemRandom()
 
@@ -40,6 +40,7 @@ def shuffle_test(questions, rng=None):
     rng = rng or RNG
     result = copy.deepcopy(validate_test_questions(copy.deepcopy(questions)))
     for question in result:
+        question.setdefault('task_kind','exercise')
         if question.get('options'):
             # Resolve a letter key BEFORE moving options; literal option values take priority.
             correct = question['correct']
@@ -103,8 +104,18 @@ def comparison_test(level, previous, rng=None):
         return {'type':'number','text':f'На сколько число {b} больше числа {a}?','correct':str(b-a)}
     templates=[lambda:pair(True),lambda:pair(False),lambda:order(True),lambda:order(False),sign,lambda:extreme(True),lambda:extreme(False),gap]
     rng.shuffle(templates)
-    questions=[template() for template in templates[:5]]
+    questions=[template() for template in templates[:4]]
+    if level=='hard':
+        a,x,b,y=[draw() for _ in range(4)]
+        story=f'На турнире по компьютерной игре было два этапа. Результаты команды «Орбита» в баллах: {a} и {x}, а команды «Вектор»: {b} и {y}. На сколько баллов отличаются суммарные результаты команд за оба этапа?'
+        correct=abs((a+x)-(b+y))
+    else:
+        a,b=draw(),draw()
+        story=f'В таблице школьного турнира указаны результаты в баллах: команда «Орбита» — {a}, команда «Вектор» — {b}. На сколько баллов различаются их результаты?'
+        correct=abs(a-b)
+    questions.append({'type':'number','task_kind':'word_problem','text':story,'correct':str(correct)})
     ensure_new(questions,previous)
+    validate_problem_mix(questions)
     return shuffle_test(questions,rng)
 
 
@@ -136,6 +147,15 @@ def notation_test(level, previous, rng=None):
     def build(skill, n):
         name, power = rng.choice(places)
         digit = n // power % 10
+        if skill == 'story':
+            if (level=='medium' and digit==0) or (level=='hard' and (n//100%10==0 or n//10%10==0)): return None
+            if level=='hard':
+                text=f'На табло научного музея показано число {n}. После сбоя цифры в разрядах сотен и десятков заменились нулями, а остальные цифры сохранились. Какое число теперь показывает табло?'
+                correct=n-(n//100%10)*100-(n//10%10)*10
+            else:
+                text=f'На электронном табло музея показано число {n}. При сбое цифра в разряде {name} заменилась нулём, а остальные цифры сохранились. Какое число стало показывать табло?'
+                correct=n-digit*power
+            return {'type':'number','task_kind':'word_problem','text':text,'correct':str(correct)}
         if skill == 'digits':
             text, correct = f'Сколько цифр в записи числа {n}?', len(str(n))
         elif skill == 'digit':
@@ -161,11 +181,12 @@ def notation_test(level, previous, rng=None):
     skills = ['digits','digit','value','total','missing','zero','sum']
     rng.shuffle(skills)
     questions = []
-    for skill in skills[:5]:
+    for skill in skills[:4]+['story']:
         for _ in range(1000):
             n = rng.randint(low,high)
             if n in used: continue
             question = build(skill,n)
+            if question is None: continue
             try: ensure_new([question],history)
             except ValueError: continue
             questions.append(question)
@@ -173,4 +194,5 @@ def notation_test(level, previous, rng=None):
             used.update(int(x) for x in re.findall(r'\b\d+\b',question['text']))
             break
         else: raise ValueError('Не удалось подобрать новые задания по записи чисел')
+    validate_problem_mix(questions)
     return shuffle_test(questions,rng)

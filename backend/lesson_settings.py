@@ -27,3 +27,19 @@ def validate_test_questions(questions):
         else:
             question.pop('options', None)
     return questions
+
+
+def validate_problem_mix(questions, expected=1):
+    """New variants only; legacy saved tests remain readable without this metadata."""
+    stories=[]
+    for q in questions:
+        kind=q.get('task_kind','exercise')
+        if kind not in ('exercise','word_problem'):
+            raise ValueError('Неизвестный вид задания')
+        if kind=='word_problem':
+            if len(q['text'].split())<12:
+                raise ValueError('Нужно полноценное условие текстовой задачи')
+            stories.append(q)
+    if len(stories)!=expected:
+        raise ValueError('Неверное количество текстовых задач')
+    return questions

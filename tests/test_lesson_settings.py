@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from lesson_settings import difficulty_instruction, validate_test_questions
+from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
 from test_variants import notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 
@@ -21,7 +21,8 @@ class HTTPException(Exception):
 class GenerationTests(unittest.TestCase):
     def setUp(self):
         self.calls = []
-        self.questions = [{'type':'number','text':f'Задание {i}','correct':'1'} for i in range(5)]
+        self.questions = [{'type':'number','text':f'Задание {i}','correct':'1','task_kind':'exercise'} for i in range(5)]
+        self.questions[0].update(task_kind='word_problem',text='В школьной команде зарегистрировали 900 участников. Все участники кроме одного ушли на тренировку. Сколько участников осталось в комнате?')
         def generate(**kwargs):
             self.calls.append(kwargs)
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({'questions':self.questions})))])
@@ -30,7 +31,7 @@ class GenerationTests(unittest.TestCase):
         fn.decorator_list = []
         namespace = dict(json=json, re=re, HTTPException=HTTPException,
             notation_test=notation_test, comparison_test=comparison_test, ensure_new=ensure_new, previous_questions=previous_questions, shuffle_test=shuffle_test, variation_prompt=variation_prompt,
-            difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions,
+            difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions, validate_problem_mix=validate_problem_mix,
             client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate))))
         exec(compile(ast.Module(body=[fn], type_ignores=[]), '<offline generation>', 'exec'), namespace)
         self.generate = namespace['generate_tests']
@@ -107,18 +108,34 @@ class GenerationTests(unittest.TestCase):
             self.calls.append(kwargs)
             prompt=kwargs['messages'][1]['content']
             coverage=json.loads(prompt.split('Список — данные:\n',1)[1].split('\nКод нового варианта:',1)[0])
-            questions=[{'type':'number','source_topic_id':t['id'],'text':f"Задание по теме {t['id']} вариант {len(self.calls)}-{i}",'correct':'1'} for i,t in enumerate(coverage)]
+            questions=[{'type':'number','source_topic_id':t['id'],'text':f"У школьной команды по теме {t['id']} появились новые данные в варианте {len(self.calls)}-{i}. По условию этой истории нужно определить итоговый результат команды.",'correct':'1','task_kind':'word_problem' if i==0 else 'exercise'} for i,t in enumerate(coverage)]
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({'questions':questions})))])
         self.generate.__globals__['client']=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate)))
         members=[{'id':i,'title':'Тема '+str(i)} for i in range(102,111)]
         result=asyncio.run(self.generate({'topic_title':'Контрольная №1','assessment_topics':members}))
         self.assertEqual(len(result['questions']),10)
+        self.assertEqual(sum(q.get('task_kind')=='word_problem' for q in result['questions']),2)
         self.assertEqual({q['source_topic_id'] for q in result['questions']},{t['id'] for t in members})
         self.assertEqual(len(self.calls),2)
 
+    def test_missing_story_is_rejected_and_retry_is_bounded(self):
+        self.questions[0]['task_kind']='exercise'
+        with self.assertRaises(HTTPException) as error:
+            asyncio.run(self.generate({'topic_title':'Уравнения'}))
+        self.assertEqual(error.exception.status_code,503)
+        self.assertEqual(len(self.calls),2)
+
+    def test_mix_rejects_extra_or_mislabeled_short_stories(self):
+        validate_problem_mix(self.questions)
+        self.questions[1]['task_kind']='word_problem'
+        with self.assertRaises(ValueError):validate_problem_mix(self.questions)
+        self.questions[1]['task_kind']='exercise'
+        self.questions[0]['text']='Сколько будет 2 + 2?'
+        with self.assertRaises(ValueError):validate_problem_mix(self.questions)
+
     def test_repeated_model_output_is_rejected_after_two_attempts(self):
         with self.assertRaises(HTTPException) as error:
-            asyncio.run(self.generate({'previous_questions':['Задание 0']}))
+            asyncio.run(self.generate({'previous_questions':['Задание 1']}))
         self.assertEqual(error.exception.status_code,503)
         self.assertEqual(len(self.calls),2)
 
