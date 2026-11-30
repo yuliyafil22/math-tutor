@@ -47,7 +47,7 @@ class FakeRecognition {
 }
 context.window.SpeechRecognition=FakeRecognition;
 vm.runInContext(fs.readFileSync(path.join(base,'frontend/voice-input.js'),'utf8'),context);
-run("currentStudent={id:'a'};currentTopic={id:102};askQuestion=()=>{};");
+run("currentStudent={id:'a'};currentTopic={id:102};lessonReady=true;askQuestion=()=>{};");
 context.sent=()=>sends++;
 run('askQuestion=sent;toggleVoiceInput()');
 let engine=run('recognition');
@@ -66,6 +66,12 @@ assert.equal(elements.get('question-input').readOnly,false);
 assert.equal(elements.get('send-question-btn').disabled,false);
 assert.match(elements.get('voice-input-status').textContent,/Проверь вопрос/);
 assert.equal(timers.size,0); assert.equal(sends,0);
+// A late microphone end must not re-enable controls for a loading topic.
+run('toggleVoiceInput();isOpeningTopic=true;syncLessonControls()');
+engine=run('recognition');engine.onend();
+assert.equal(elements.get('voice-input-btn').disabled,true);
+assert.equal(elements.get('send-question-btn').disabled,true);
+run('isOpeningTopic=false;syncLessonControls()');
 // A second recording appends to the edited draft; browser end preserves it.
 elements.get('question-input').value='Мой вопрос:';
 run('toggleVoiceInput()'); engine=run('recognition'); engine.result('Что такое луч?');engine.onend();

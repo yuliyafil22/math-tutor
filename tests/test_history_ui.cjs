@@ -64,14 +64,19 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),co
   assert.equal(elements.get('test-panel').parentElement,elements.get('chat-messages'));
   assert.match(elements.get('test-area').innerHTML,/2 \+ 2/);
   context.request=async (url,options) => {if(options) {writes.push(options.body);return {success:true};}return {entries:[]};};
+  elements.get('answer-0').value='5';
   run('familyRequest=request; journalDraft()');
   await run('journalQueue');
   assert.equal(writes.at(-1).id,'draft-1');
-  assert.equal(writes.at(-1).payload.answers[0],'4');
+  assert.equal(writes.at(-1).payload.answers[0],'5');
   // A -> B -> A: B must not inherit A's test, ID or selected answer.
-  const draftA=JSON.parse(JSON.stringify(writes.at(-1)));
+  let draftA=JSON.parse(JSON.stringify(writes.at(-1)));
   context.request=async (url,options) => {
-    if(options) {writes.push(options.body); return {success:true};}
+    if(options) {
+      writes.push(options.body);
+      if(options.body.topic_id===103 && options.body.kind==='test') draftA={...draftA,payload:options.body.payload};
+      return {success:true};
+    }
     if(url.startsWith('/test-history')) return {entries:[]};
     return {entries:url.includes('topic_id=103&') ? [{id:draftA.id,kind:'test',payload:draftA.payload,created_at:'2026-11-30'}] : []};
   };
@@ -84,19 +89,49 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),co
   assert.equal(run('activeTestEntry'),null);
   assert.equal(run('currentTests.length'),0);
   assert.equal(elements.get('test-panel').style.display,'none');
+  const beforeEmptyTest=writes.length;
   await run('startTest()');
   await run('journalQueue');
+  assert.equal(writes.length,beforeEmptyTest); // Generating zero-answer tests does not create DB drafts.
   assert.equal(run('currentTests[0].text'),'Вопрос темы B');
   assert.equal(run('activeTestScope.topic_id'),104);
   assert.match(elements.get('test-area').innerHTML,/Тема B/);
+  // The DOM stub does not parse innerHTML into fresh inputs; emulate their blank values.
+  for(let i=0;i<5;i++) elements.get(`answer-${i}`).value='';
+  let emptyNavigationPrompts=0;
+  context.window.confirm=()=>{emptyNavigationPrompts++;return true;};
   await run("selectTopic({id:103,title:'Тема A'})");
+  assert.equal(emptyNavigationPrompts,0);
   assert.equal(run('currentTests[0].text'),'2 + 2?');
   assert.equal(run('activeTestScope.topic_id'),103);
-  assert.equal(elements.get('answer-0').value,'4');
+  assert.equal(elements.get('answer-0').value,'5');
   assert.equal(elements.get('start-test-btn').textContent,'▶ Продолжить тест');
   const questionMarkup=elements.get('test-area').innerHTML;
   await run('startTest()');
   assert.equal(elements.get('test-area').innerHTML,questionMarkup); // Continue does not rebuild and lose answers.
+  context.window.confirm=()=>false;
+  await run("selectTopic({id:104,title:'Тема B'})");
+  assert.equal(run('currentTopic.id'),103);
+  assert.equal(elements.get('answer-0').value,'5');
+  context.window.confirm=()=>{emptyNavigationPrompts++;return true;};
+  // Erasing all answers invalidates the saved draft; zero is still a real answer.
+  for(let i=0;i<5;i++) elements.get(`answer-${i}`).value='';
+  elements.get('answer-0').value='0';
+  assert.equal(run('testHasAnswers()'),true);
+  elements.get('answer-0').value='';
+  run('journalDraft()'); await run('journalQueue');
+  assert.equal(writes.at(-1).payload.state,'cancelled');
+  await run("selectTopic({id:104,title:'Тема B'})");
+  await run("selectTopic({id:103,title:'Тема A'})");
+  assert.equal(emptyNavigationPrompts,0);
+  assert.equal(run('testMode'),false);
+  assert.equal(run('activeTestEntry'),null);
+  // Empty drafts saved by the previous version must not reappear.
+  context.request=async url=>({entries:url.startsWith('/test-history') ? [] : [{id:'old-empty',kind:'test',created_at:'2026-11-30',payload:{state:'draft',questions:Array.from({length:5},()=>({text:'Old',correct:'1'})),answers:[]}}]});
+  run('familyRequest=request');
+  await run('loadJournal(currentTopic,studentEpoch)');
+  assert.equal(run('testMode'),false);
+  assert.equal(run('activeTestEntry'),null);
   context.request=async () => {throw new Error('Offline');};
   run("familyRequest=request; journalSave('question',{text:'Вопрос'})");
   await run('journalQueue');

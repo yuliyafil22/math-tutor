@@ -148,13 +148,27 @@ context.a = a; context.b = b;
   context.fetch = async url => url.endsWith('/exercises') ? response([]) : new Promise(resolve => {releaseTopic=()=>resolve(response({explanation:'Объяснение'}));});
   const openingTopic = run("selectTopic({id:102,title:'Числа'})");
   assert.equal(run('isOpeningTopic'),true);
+  for (const id of ['speech-toggle-btn','reexplain-btn','start-test-btn','voice-input-btn','send-question-btn','question-input']) {
+    assert.equal(elements.get(id).disabled,true,`${id} must be disabled while opening`);
+  }
   await new Promise(resolve => setImmediate(resolve));
   releaseTopic();
   await openingTopic;
   assert.equal(run('isOpeningTopic'),false);
+  assert.equal(elements.get('start-test-btn').disabled,false);
+  assert.equal(elements.get('question-input').disabled,false);
   assert.equal(elements.get('chat-messages').scrollTop,0);
   assert.equal(confirmations,0);
   assert.equal(run('currentTopic.id'),102);
+  context.fetch=async url => url.endsWith('/exercises') ? response([]) : response({detail:'Unavailable'},503);
+  await run("selectTopic({id:102,title:'Числа'})");
+  assert.equal(run('lessonReady'),false);
+  assert.equal(elements.get('start-test-btn').disabled,true);
+  assert.equal(elements.get('voice-input-btn').disabled,true);
+  context.fetch=async url => url.endsWith('/exercises') ? response([]) : response({explanation:'Объяснение'});
+  await run("selectTopic({id:102,title:'Числа'})");
+  assert.equal(run('lessonReady'),true);
+  assert.equal(elements.get('start-test-btn').disabled,false);
   const explanations = [];
   context.fetch = async (url, options) => {
     explanations.push(JSON.parse(options.body));

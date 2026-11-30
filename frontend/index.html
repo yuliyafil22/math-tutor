@@ -452,6 +452,8 @@
         .loading-spinner { width:22px; height:22px; flex:none; border:3px solid #64748b; border-top-color:#00ff9d; border-radius:50%; animation:topic-spin 1s linear infinite; }
         @keyframes topic-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .loading-spinner { animation:none; } }
+        button:disabled, input:disabled { opacity:.45; cursor:not-allowed; }
+        .btn:disabled:hover { transform:none; filter:none; box-shadow:none; }
         .voice-input-status { color:#dce7ff; padding:8px 10px; font-size:.9rem; }
         #voice-input-btn.voice-active { background:#b52f3b; color:#fff; }
         #send-question-btn:disabled { opacity:.55; cursor:default; }
@@ -576,6 +578,7 @@
         let currentTopic = null;
         let currentExplanation = '';
         let isOpeningTopic = false;
+        let lessonReady = false;
         let isReexplaining = false;
         let currentTests = [];
         let testMode = false;
@@ -598,6 +601,34 @@
             return studentProgress[topicId]?.completed === true;
         }
 
+        function canUseLesson() {
+            return Boolean(currentStudent && currentTopic && lessonReady && !isOpeningTopic &&
+                (typeof journalReady === 'undefined' || journalReady));
+        }
+
+        function syncLessonControls() {
+            const blocked = !canUseLesson();
+            const busy = isGeneratingTest || isSavingResult || isReexplaining;
+            const disableQuestion = blocked || busy || testMode;
+            document.getElementById('reexplain-btn').disabled = blocked || busy || testMode || !currentExplanation || isListening;
+            document.getElementById('start-test-btn').disabled = blocked || busy || isListening;
+            document.getElementById('speech-toggle-btn').disabled = blocked || !currentExplanation || isListening;
+            document.getElementById('voice-input-btn').disabled = isListening
+                ? Boolean(typeof voiceSession !== 'undefined' && voiceSession?.stopping)
+                : disableQuestion;
+            document.getElementById('question-input').disabled = disableQuestion;
+            document.getElementById('question-input').readOnly = isListening;
+            document.getElementById('send-question-btn').disabled = disableQuestion || isListening;
+            document.getElementById('chat-messages').setAttribute('aria-busy',String(isOpeningTopic));
+            for (const {button} of topicSpeechControls) button.disabled = blocked || !currentExplanation || isListening;
+            document.querySelectorAll('.difficulty-btn').forEach(button => {
+                button.disabled = blocked || busy || testMode || isListening;
+            });
+            document.querySelectorAll('.exercise-badge-btn').forEach(button => {
+                button.disabled = disableQuestion || isListening;
+            });
+        }
+
         function syncDifficultyButtons() {
             document.querySelectorAll('.difficulty-btn').forEach(btn => {
                 const selected = btn.getAttribute('data-level') === currentDifficulty;
@@ -605,6 +636,7 @@
                 btn.setAttribute('aria-pressed', String(selected));
                 btn.disabled = testMode || isGeneratingTest || isSavingResult;
             });
+            syncLessonControls();
         }
 
         function setDifficulty(level) {
@@ -697,6 +729,7 @@
                 if (stop) stop.hidden = !active;
             }
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
+            syncLessonControls();
         }
 
         function stopSpeech() {
@@ -1050,8 +1083,13 @@
             if (typeof createTutorAvatar !== 'function') spinner.className = 'loading-spinner';
             spinner.setAttribute('aria-hidden', 'true');
             const label = document.createElement('span'); label.textContent = text;
+            const hint = document.createElement('small');
+            hint.textContent = 'Открываем занятие. Кнопки станут доступны после загрузки.';
+            hint.style.display = 'block'; hint.style.marginTop = '4px';
+            label.appendChild(hint);
             content.appendChild(spinner); content.appendChild(label);
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
+            syncLessonControls();
         }
 
         async function selectTopic(topic) {
@@ -1063,6 +1101,7 @@
             studentEpoch++;
             const requestEpoch = studentEpoch;
             isOpeningTopic = true;
+            lessonReady = false;
             currentTopic = topic;
             currentExplanation = '';
             isReexplaining = false;
@@ -1095,7 +1134,7 @@
                 catch (_) {
                     if (requestEpoch !== studentEpoch) return;
                     const status = addMessage('system', 'Не удалось загрузить историю. Чтобы не потерять прежние занятия, попробуй открыть тему ещё раз.');
-                    const retry = document.createElement('button'); retry.textContent = 'Загрузить историю';
+                    const retry = document.createElement('button'); retry.textContent = 'Повторить загрузку';
                     retry.className = 'btn btn-secondary'; retry.onclick = () => selectTopic(topic);
                     status.appendChild(retry); return;
                 }
@@ -1115,12 +1154,17 @@
                 addMessage('bot', currentExplanation, false);
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
-                addMessage('system', 'Не удалось загрузить объяснение темы.', false);
+                const status = addMessage('system', 'Не удалось загрузить объяснение темы.', false);
+                const retry = document.createElement('button'); retry.textContent = 'Повторить загрузку';
+                retry.className = 'btn btn-secondary'; retry.onclick = () => selectTopic(topic);
+                status.appendChild(retry);
             }
             } finally {
                 loading.parentElement?.remove();
                 if (requestEpoch === studentEpoch) {
                     isOpeningTopic = false;
+                    lessonReady = Boolean(currentExplanation || testMode);
+                    syncLessonControls();
                     if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                     scrollLessonToStart();
                 }
@@ -1128,12 +1172,13 @@
         }
 
         async function repeatExplanation() {
-            if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
+            if (!canUseLesson()) return;
             if (!currentTopic || !currentExplanation || isReexplaining || testMode || isGeneratingTest || isSavingResult) return;
             stopSpeech();
             const requestEpoch = studentEpoch;
             const button = document.getElementById('reexplain-btn');
             isReexplaining = true;
+            syncLessonControls();
             button.disabled = true;
             button.textContent = '⏳ Объясняю иначе…';
             if (currentTopic) {
@@ -1167,6 +1212,7 @@
                         if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                         button.disabled = false;
                         button.textContent = '🔄 Объяснить иначе';
+                        syncLessonControls();
                     }
                 }
             }
@@ -1184,7 +1230,7 @@
         }
 
         async function startTest() {
-            if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
+            if (!canUseLesson()) return;
             if (!currentStudent || !currentTopic || isSavingResult) return;
             const requestEpoch = studentEpoch;
             const testStudent = currentStudent.id;
@@ -1246,7 +1292,8 @@
                 userAnswers = [];
                 if (typeof journalSave === 'function') {
                     activeTestScope = {student_id:testStudent, topic_id:testTopic.id};
-                    activeTestEntry = journalSave('test', {state:'draft', scope:activeTestScope, questions:currentTests, answers:[], difficulty:currentDifficulty});
+                    activeTestEntry = journalId();
+                    activeTestSaved = false; activeDraftSignature = null;
                 }
                 displayTest();
             } catch (error) {
@@ -1263,21 +1310,23 @@
                     startBtn.disabled = false;
                     startBtn.textContent = testMode ? '▶ Продолжить тест' : '📝 Пройти тест';
                 }
+                syncLessonControls();
             }
         }
 
         function closeTestPanel(preserveDraft = false) {
             if (isSavingResult) return false;
             const hasActiveTest = testMode || isGeneratingTest;
+            const hasAnswers = testMode && (typeof testHasAnswers === 'function' ? testHasAnswers() : userAnswers.length > 0);
+            if (hasAnswers && !window.confirm(preserveDraft ? 'Перейти к другой теме? Черновик теста сохранится.' : 'Отменить текущий тест? Его нельзя будет продолжить.')) return false;
             if (preserveDraft && testMode && typeof journalDraft === 'function') journalDraft();
-            if (hasActiveTest && !window.confirm(preserveDraft ? 'Перейти к другой теме? Черновик теста сохранится.' : 'Отменить текущий тест? Его нельзя будет продолжить.')) return false;
-            if (!preserveDraft && testMode && typeof journalSave === 'function' && activeTestEntry && testBelongsToCurrentTopic()) journalSave('test', {state:'cancelled', scope:activeTestScope, questions:currentTests, difficulty:currentDifficulty}, activeTestEntry);
+            if (!preserveDraft && testMode && activeTestSaved && typeof journalSave === 'function' && activeTestEntry && testBelongsToCurrentTopic()) journalSave('test', {state:'cancelled', scope:activeTestScope, questions:currentTests, difficulty:currentDifficulty}, activeTestEntry);
             if (hasActiveTest) studentEpoch++; // Discard a late generation response.
             testMode = false;
             isGeneratingTest = false;
             currentTests = [];
             userAnswers = [];
-            if (typeof activeTestEntry !== 'undefined') { activeTestEntry = null; activeTestScope = null; }
+            if (typeof activeTestEntry !== 'undefined') { activeTestEntry = null; activeTestScope = null; activeTestSaved = false; activeDraftSignature = null; }
             const start = document.getElementById('start-test-btn');
             start.disabled = false;
             start.textContent = '📝 Пройти тест';
@@ -1396,6 +1445,7 @@
             const questions = currentTests.slice();
             const answers = userAnswers.slice();
             isSavingResult = true;
+            syncLessonControls();
             const correctCount = userAnswers.filter(a => a.is_correct).length;
             const score = Math.round(correctCount / currentTests.length * 100);
             const resultsHtml = renderTestResults(questions, answers);
@@ -1403,7 +1453,7 @@
             if (typeof journalSave === 'function') {
                 journalSave('test', {state:'completed', scope:activeTestScope, questions, answers, score, difficulty:currentDifficulty}, activeTestEntry || journalId());
                 journalBlock(resultContent, `Результат теста · ${score}%`);
-                activeTestEntry = null; activeTestScope = null;
+                activeTestEntry = null; activeTestScope = null; activeTestSaved = false; activeDraftSignature = null;
             }
 
             const status = addMessage('system', 'Сохраняем результат…');
@@ -1450,7 +1500,7 @@
                 return;
             }
             if (typeof voiceStatus === 'function') voiceStatus();
-            if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
+            if (!canUseLesson()) return;
             const requestEpoch = studentEpoch;
             const input = document.getElementById('question-input');
             const question = input.value.trim();

@@ -3,13 +3,15 @@ let journalReady = false;
 let journalRestoring = false;
 let activeTestEntry = null;
 let activeTestScope = null;
+let activeTestSaved = false;
+let activeDraftSignature = null;
 
 function testBelongsToCurrentTopic() {
     return activeTestScope?.student_id === currentStudent?.id && activeTestScope?.topic_id === currentTopic?.id;
 }
 
 function resetActiveTest() {
-    activeTestEntry = null; activeTestScope = null;
+    activeTestEntry = null; activeTestScope = null; activeTestSaved = false; activeDraftSignature = null;
     currentTests = []; userAnswers = []; testMode = false;
     document.getElementById('test-area').replaceChildren();
     document.getElementById('test-panel').style.display = 'none';
@@ -18,6 +20,7 @@ function resetActiveTest() {
 let journalPending = 0;
 let journalQueue = Promise.resolve();
 const journalFailed = new Map();
+const journalVersions = new Map();
 
 function journalId() { return crypto.randomUUID(); }
 
@@ -26,6 +29,9 @@ function journalSave(kind, payload, id = journalId()) {
     const body = {student_id: currentStudent.id, topic_id: currentTopic.id, id, kind, payload};
     // Freeze this event before the child switches topics or changes an answer.
     const frozen = JSON.parse(JSON.stringify(body));
+    const key = `${frozen.student_id}:${frozen.topic_id}:${frozen.id}`;
+    const version = (journalVersions.get(key) || 0) + 1;
+    journalVersions.set(key, version);
     const epoch = studentEpoch;
     journalPending++;
     journalQueue = journalQueue.then(async () => {
@@ -41,6 +47,9 @@ function journalSave(kind, payload, id = journalId()) {
             retry.className = 'btn btn-secondary'; retry.textContent = 'Повторить сохранение';
             retry.onclick = () => {
                 if (epoch !== studentEpoch) return;
+                if (journalVersions.get(key) !== version) {
+                    status.textContent = 'Эта запись уже обновлена.'; return;
+                }
                 journalSave(frozen.kind, frozen.payload, frozen.id);
                 status.textContent = 'Повторное сохранение отправлено.';
             };
@@ -64,13 +73,29 @@ function journalBlock(content, label, open = true) {
     row.replaceChildren(details); details.appendChild(summary); details.appendChild(content);
 }
 
+function readTestAnswers() {
+    return currentTests.map((q,i) => q.options
+        ? document.querySelector(`input[name="q${i}"]:checked`)?.value ?? ''
+        : document.getElementById(`answer-${i}`)?.value ?? '');
+}
+
+function testHasAnswers(answers = readTestAnswers()) {
+    return answers.some(answer => String(answer ?? '').trim() !== '');
+}
+
 function journalDraft() {
     if (!journalReady || !testMode || !activeTestEntry) return;
     if (!testBelongsToCurrentTopic()) return;
-    const answers = currentTests.map((q,i) => q.options
-        ? document.querySelector(`input[name="q${i}"]:checked`)?.value ?? ''
-        : document.getElementById(`answer-${i}`)?.value ?? '');
-    journalSave('test', {state:'draft', scope:activeTestScope, questions:currentTests, answers, difficulty:currentDifficulty}, activeTestEntry);
+    const answers = readTestAnswers();
+    const hasAnswers = testHasAnswers(answers);
+    const signature = JSON.stringify(answers);
+    if (signature === activeDraftSignature) return hasAnswers;
+    if (hasAnswers || activeTestSaved) {
+        journalSave('test', {state:hasAnswers ? 'draft' : 'cancelled', scope:activeTestScope, questions:currentTests, answers, difficulty:currentDifficulty}, activeTestEntry);
+    }
+    activeTestSaved = hasAnswers;
+    activeDraftSignature = signature;
+    return hasAnswers;
 }
 
 async function loadJournal(topic, epoch) {
@@ -125,10 +150,11 @@ async function loadJournal(topic, epoch) {
                 if (p.state === 'completed' && Array.isArray(p.answers) && p.answers.length === p.questions.length) {
                     const content = addMessage('bot', renderTestResults(p.questions, p.answers), false, true);
                     journalBlock(content, `Тест · ${p.score}% · ${date}`, false);
-                } else if (p.state === 'draft') {
+                } else if (p.state === 'draft' && Array.isArray(p.answers) && testHasAnswers(p.answers)) {
                     currentTests = p.questions; currentDifficulty = p.difficulty === 'hard' ? 'hard' : 'medium';
                     testMode = true; activeTestEntry = entry.id;
                     activeTestScope = {student_id:currentStudent.id, topic_id:topic.id};
+                    activeTestSaved = true; activeDraftSignature = JSON.stringify(p.answers);
                     displayTest();
                     (p.answers || []).forEach((answer,i) => {
                         if (currentTests[i]?.options) {
@@ -142,11 +168,16 @@ async function loadJournal(topic, epoch) {
             }
         }
         document.getElementById('reexplain-btn').disabled = !currentExplanation;
-    } finally { journalRestoring = false; journalReady = true; }
+    } finally {
+        journalRestoring = false; journalReady = true;
+        lessonReady = Boolean(currentExplanation || testMode);
+        syncLessonControls();
+    }
     return Boolean(currentExplanation);
 }
 
 document.getElementById('test-area').addEventListener('change', journalDraft);
+document.getElementById('test-area').addEventListener('input', journalDraft);
 window.addEventListener('beforeunload', event => {
     if (!journalPending && !journalFailed.size) return;
     event.preventDefault(); event.returnValue = '';

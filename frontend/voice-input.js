@@ -15,6 +15,7 @@ function updateVoiceInputUI() {
     document.getElementById('question-input').readOnly = isListening;
     document.getElementById('send-question-btn').disabled = isListening;
     if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
+    syncLessonControls();
 }
 
 function clearVoiceTimers(session) {
@@ -47,7 +48,7 @@ function initSpeechRecognition() {
 
 function toggleVoiceInput() {
     if (voiceSession) { stopVoiceInput(); return; }
-    if (!currentStudent || !currentTopic || isOpeningTopic) return;
+    if (!canUseLesson()) return;
     if (testMode || isGeneratingTest) {
         voiceStatus('Закончи тест, чтобы задать вопрос тьютору.'); return;
     }

@@ -140,6 +140,7 @@ function resetStudent() {
     currentTopic = null;
     currentExplanation = '';
     isOpeningTopic = false;
+    lessonReady = false;
     isReexplaining = false;
     document.getElementById('reexplain-btn').disabled = true;
     document.getElementById('reexplain-btn').textContent = '🔄 Объяснить иначе';
@@ -165,7 +166,7 @@ function resetStudent() {
     document.getElementById('test-area').replaceChildren();
     document.getElementById('topics-list').replaceChildren();
     document.getElementById('chat-messages').replaceChildren(document.getElementById('test-panel'));
-    if (typeof journalReady !== 'undefined') {journalReady = false; activeTestEntry = null; activeTestScope = null;}
+    if (typeof journalReady !== 'undefined') {journalReady = false; activeTestEntry = null; activeTestScope = null; activeTestSaved = false; activeDraftSignature = null;}
     document.getElementById('question-input').value = '';
     document.getElementById('current-topic-title').textContent = 'Выберите тему';
     const start = document.getElementById('start-test-btn');
@@ -175,6 +176,7 @@ function resetStudent() {
     document.getElementById('voice-input-btn').textContent = '🎤 Спросить голосом';
     updateSpeechButton(false);
     if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
+    syncLessonControls();
     document.querySelector('.progress-stats')?.remove();
 }
 
