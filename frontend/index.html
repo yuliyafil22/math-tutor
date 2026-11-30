@@ -492,6 +492,19 @@
         .topic-item.assessment-item.completed:hover { background:#2e4c5d; }
         .topic-item.assessment-item.is-current { outline:2px solid #f2d990; outline-offset:2px; }
         .topic-item.assessment-item:focus-visible { outline:3px solid #fff0bf; outline-offset:3px; }
+        .number-line { position:relative; margin:18px 0; width:100%; color:#f2f7ff; }
+        .number-line-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+        .number-line-axis { position:absolute; top:32px; left:10%; right:5%; border-top:2px solid #d4e4ff; pointer-events:none; }
+        .number-line-axis:after { content:''; position:absolute; right:-1px; top:-6px; border-left:10px solid #d4e4ff; border-top:5px solid transparent; border-bottom:5px solid transparent; }
+        .number-line-cell { position:relative; min-width:0; text-align:center; }
+        .number-line-tick { position:absolute; top:27px; left:50%; height:12px; border-left:2px solid #d4e4ff; }
+        .number-line-point { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; min-height:44px; font-size:14px; line-height:18px; cursor:pointer; }
+        .number-line-point input { width:20px; height:20px; margin:0; accent-color:#8f9cff; cursor:pointer; }
+        .number-line-point input:focus-visible { outline:3px solid #f1d889; outline-offset:4px; }
+        .number-line-spacer { display:block; height:20px; }
+        .number-line-value { display:block; margin-top:5px; font-size:14px; }
+        .number-line-cell.line-correct { color:#75ffd2; font-weight:700; }
+        .number-line-cell.line-selected .number-line-value { text-decoration:underline; text-underline-offset:4px; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css?v=2">
 </head>
@@ -1486,6 +1499,18 @@
             return 'Задача:\n' + (split > 0 ? text.slice(0,split).trim() + '\n\n' + text.slice(split).trim() : text);
         }
 
+        function numberLineHtml(question, index, selected = null, readOnly = false) {
+            const ticks = question.number_line?.ticks;
+            if (!Array.isArray(ticks) || ticks.length !== 5 || !ticks.every(Number.isSafeInteger) || ticks[0] !== 0 || ticks[1] <= 0 || ticks.some((n,i)=>n !== ticks[1]*i) || !Array.isArray(question.options) || question.options.length !== 4 || question.options.some(v=>!ticks.includes(Number(v)))) return '';
+            return '<div class="number-line" role="group" aria-label="Координатный луч: выбери точку"><span class="number-line-axis" aria-hidden="true"></span><div class="number-line-grid">' + ticks.map(value=>{
+                const optionIndex = question.options.indexOf(String(value));
+                const correct = readOnly && String(value) === String(question.correct);
+                const chosen = String(value) === String(selected);
+                const letter = optionIndex >= 0 ? String.fromCharCode(65+optionIndex) : '';
+                return `<div class="number-line-cell${correct ? ' line-correct' : ''}${chosen ? ' line-selected' : ''}"><span class="number-line-tick" aria-hidden="true"></span>${optionIndex >= 0 ? `<label class="number-line-point"><span>${correct ? '✓ ' : ''}${letter}</span><input type="radio" ${readOnly ? '' : `name="q${index}"`} value="${value}" aria-label="Точка ${letter}, координата ${value}" ${chosen ? 'checked' : ''} ${readOnly ? 'disabled' : ''}></label>` : '<span class="number-line-point"><span>&nbsp;</span><span class="number-line-spacer"></span></span>'}<span class="number-line-value">${value}</span></div>`;
+            }).join('') + '</div></div>';
+        }
+
         function displayTest() {
             if (typeof testBelongsToCurrentTopic === 'function' && !testBelongsToCurrentTopic()) { resetActiveTest(); return; }
             syncDifficultyButtons();
@@ -1496,7 +1521,9 @@
             let testHtml = `<div class="test-container"><h4>📝 ${testLabel}: «${escapeHtml(currentTopic?.title || 'Выбранная тема')}» (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'})</h4>`;
             currentTests.forEach((q, idx) => {
                 testHtml += `<div class="test-question"><div class="test-question-text">${idx + 1}. ${escapeHtml(questionDisplayText(q))}</div><div class="test-options" id="question-${idx}">`;
-                if (q.options) {
+                const ray = numberLineHtml(q,idx);
+                if (ray) { testHtml += ray; }
+                else if (q.options) {
                     q.options.forEach((opt, optIdx) => {
                         const letter = String.fromCharCode(65 + optIdx);
                         testHtml += `<label class="test-option"><input type="radio" name="q${idx}" value="${escapeHtml(opt)}">${letter}. ${escapeHtml(opt)}</label>`;
@@ -1554,7 +1581,7 @@
                 }
                 if (userAnswer !== null) {
                     const isCorrect = isAnswerCorrect(question, userAnswer);
-                    newAnswers.push({ task_kind:question.task_kind, correct_format:question.correct_format, lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
+                    newAnswers.push({ number_line:question.number_line, task_kind:question.task_kind, correct_format:question.correct_format, lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
                 }
             }
             if (!allAnswered) {
@@ -1568,6 +1595,8 @@
         }
 
         function renderResultOptions(question, userAnswer) {
+            const ray = numberLineHtml(question,-1,userAnswer,true);
+            if (ray) return ray;
             if (!Array.isArray(question.options)) return '';
             let correctValue = String(question.correct).trim();
             if (question.correct_format !== 'value' && /^[A-D]$/i.test(correctValue)) correctValue = getOptionValueByLetter(question, correctValue);

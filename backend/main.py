@@ -10,12 +10,14 @@ from dotenv import load_dotenv
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 try:
+    from .number_lines import prepare_number_lines
     from .checked_stories import replace_ai_story
     from .family import AuthGateway, create_family_router
     from .safe_ai import create_ai_router
     from .lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
     from .test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 except ImportError:
+    from number_lines import prepare_number_lines
     from checked_stories import replace_ai_story
     from family import AuthGateway, create_family_router
     from safe_ai import create_ai_router
@@ -276,7 +278,7 @@ async def generate_tests(request: dict):
                 continue
             stage='format'
             try:
-                questions = validate_test_questions(json.loads(json_match.group()).get('questions'))
+                questions = validate_test_questions(prepare_number_lines(json.loads(json_match.group()).get('questions')))
                 stage='story'
                 validate_problem_mix(questions)
                 if coverage:
