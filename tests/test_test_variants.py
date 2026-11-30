@@ -2,10 +2,12 @@
 import sys
 import unittest
 import random
+import ast
+import operator
 import re
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
-from test_variants import notation_test, comparison_test, ensure_new, numbers, shuffle_test
+from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, numbers, shuffle_test
 from lesson_settings import validate_test_questions
 
 
@@ -66,6 +68,30 @@ class VariantTests(unittest.TestCase):
                     self.assertEqual(int(q['correct']),expected,text)
                     if q.get('options'):
                         self.assertEqual(sum(int(o)==expected for o in q['options']),1)
+                history.extend(q['text'] for q in questions)
+
+    def test_arithmetic_variants_have_exact_keys_and_one_story(self):
+        operations={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.FloorDiv:operator.floordiv}
+        def calculate(node):
+            if isinstance(node,ast.Constant) and type(node.value) is int:return node.value
+            if isinstance(node,ast.BinOp) and type(node.op) in operations:
+                return operations[type(node.op)](calculate(node.left),calculate(node.right))
+            raise AssertionError('Unexpected generated expression')
+        for level in ['medium','hard']:
+            history=[]
+            for seed in range(100):
+                questions=arithmetic_test(level,history[-50:],random.Random(seed))
+                validate_test_questions(questions);ensure_new(questions,history[-50:])
+                self.assertEqual(sum(q['task_kind']=='word_problem' for q in questions),1)
+                for q in questions:
+                    if q['task_kind']=='word_problem':
+                        values=list(map(int,re.findall(r'\d+',q['text'])))
+                        expected=values[0]*values[1]+values[2]-values[3] if level=='hard' else values[0]*values[1]-values[2]
+                    else:
+                        expression=q['text'].removeprefix('Вычисли: ').removesuffix('.').replace('×','*').replace('−','-').replace('÷','//')
+                        expected=calculate(ast.parse(expression,mode='eval').body)
+                    self.assertEqual(int(q['correct']),expected)
+                    self.assertGreaterEqual(expected,0)
                 history.extend(q['text'] for q in questions)
 
     def test_shuffle_preserves_letter_keys_and_inputs(self):

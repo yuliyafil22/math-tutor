@@ -196,3 +196,38 @@ def notation_test(level, previous, rng=None):
         else: raise ValueError('Не удалось подобрать новые задания по записи чисел')
     validate_problem_mix(questions)
     return shuffle_test(questions,rng)
+
+
+def arithmetic_test(level, previous, rng=None):
+    """Natural-number arithmetic, exact keys, four expressions and one story."""
+    if level not in ('medium','hard'): raise ValueError('Неизвестная сложность')
+    rng=rng or RNG
+    for _ in range(1000):
+        kinds=rng.sample(range(6),4)
+        questions=[]
+        for kind in kinds:
+            a=rng.randint(10,999) if level=='medium' else rng.randint(100,9999)
+            b=rng.randint(2,30) if level=='medium' else rng.randint(10,999)
+            c=rng.randint(2,15) if level=='medium' else rng.randint(2,30)
+            if kind==0: expression=f'{a} + {b} × {c}'; correct=a+b*c
+            elif kind==1: expression=f'({a} + {b}) × {c}'; correct=(a+b)*c
+            elif kind==2: expression=f'{a+b+c} − ({b} + {c})'; correct=a
+            elif kind==3: expression=f'({a*c} + {b*c}) ÷ {c}'; correct=a+b
+            elif kind==4: expression=f'{a} × {b} − {c}'; correct=a*b-c
+            else: expression=f'{a*c} ÷ {c} + {b}'; correct=a+b
+            questions.append({'type':'number','task_kind':'exercise','text':f'Вычисли: {expression}.','correct':str(correct)})
+        teams=rng.randint(3,12); kits=rng.randint(10,45) if level=='medium' else rng.randint(50,150)
+        reserve=rng.randint(1,teams*kits//2)
+        if level=='medium':
+            text=f'Для выставки робототехники подготовили по {kits} наборов для каждой из {teams} команд. Из всех подготовленных наборов {reserve} отложили в резерв. Сколько наборов осталось для участников выставки?'
+            correct=kits*teams-reserve
+        else:
+            extra=rng.randint(10,250)
+            text=f'Для выставки робототехники подготовили по {kits} наборов для каждой из {teams} команд. Затем привезли ещё {extra} наборов, после чего {reserve} наборов отложили в резерв. Сколько наборов осталось для участников выставки?'
+            correct=kits*teams+extra-reserve
+        questions.append({'type':'number','task_kind':'word_problem','text':text,'correct':str(correct)})
+        try: ensure_new(questions,previous)
+        except ValueError: continue
+        validate_problem_mix(questions)
+        return shuffle_test(questions,rng)
+    raise ValueError('Не удалось подобрать новый арифметический вариант')

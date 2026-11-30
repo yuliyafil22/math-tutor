@@ -11,11 +11,11 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix
-from test_variants import notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
+from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 
 class HTTPException(Exception):
-    def __init__(self, status_code, detail): self.status_code = status_code
+    def __init__(self, status_code, detail): self.status_code = status_code; self.detail=detail
 
 
 class GenerationTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class GenerationTests(unittest.TestCase):
         fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'generate_tests')
         fn.decorator_list = []
         namespace = dict(json=json, re=re, HTTPException=HTTPException,
-            notation_test=notation_test, comparison_test=comparison_test, ensure_new=ensure_new, previous_questions=previous_questions, shuffle_test=shuffle_test, variation_prompt=variation_prompt,
+            arithmetic_test=arithmetic_test, notation_test=notation_test, comparison_test=comparison_test, ensure_new=ensure_new, previous_questions=previous_questions, shuffle_test=shuffle_test, variation_prompt=variation_prompt,
             difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions, validate_problem_mix=validate_problem_mix,
             client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate))))
         exec(compile(ast.Module(body=[fn], type_ignores=[]), '<offline generation>', 'exec'), namespace)
@@ -118,11 +118,39 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual({q['source_topic_id'] for q in result['questions']},{t['id'] for t in members})
         self.assertEqual(len(self.calls),2)
 
+    def test_arithmetic_retake_is_available_without_model(self):
+        history=[]
+        for level in ['medium','hard']:
+            for _ in range(20):
+                result=asyncio.run(self.generate({'topic_title':'Арифметика с натуральными числами','grade':5,'difficulty':level,'previous_questions':history[-50:]}))
+                self.assertEqual(len(result['questions']),5)
+                validate_problem_mix(result['questions'])
+                ensure_new(result['questions'],history[-50:])
+                history.extend(q['text'] for q in result['questions'])
+        self.assertEqual(self.calls,[])
+
+    def test_retry_receives_actionable_feedback_without_increasing_calls(self):
+        good=[dict(q) for q in self.questions]
+        bad=[dict(q,task_kind='exercise') for q in good]
+        def generate(**kwargs):
+            self.calls.append(kwargs)
+            result=bad if len(self.calls)==1 else good
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({'questions':result})))])
+        self.generate.__globals__['client']=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate)))
+        result=asyncio.run(self.generate({'topic_title':'Уравнения'}))
+        validate_problem_mix(result['questions'])
+        self.assertEqual(len(self.calls),2)
+        self.assertIn('Исправление предыдущей попытки',self.calls[1]['messages'][1]['content'])
+        self.assertIn('task_kind=word_problem',self.calls[1]['messages'][1]['content'])
+        self.assertEqual(self.calls[1]['response_format'],{'type':'json_object'})
+
     def test_missing_story_is_rejected_and_retry_is_bounded(self):
         self.questions[0]['task_kind']='exercise'
         with self.assertRaises(HTTPException) as error:
             asyncio.run(self.generate({'topic_title':'Уравнения'}))
         self.assertEqual(error.exception.status_code,503)
+        self.assertIn('текстовой задачей',error.exception.detail)
+        self.assertNotIn('повторов',error.exception.detail)
         self.assertEqual(len(self.calls),2)
 
     def test_mix_rejects_extra_or_mislabeled_short_stories(self):
