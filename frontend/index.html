@@ -457,6 +457,18 @@
         .voice-input-status { color:#dce7ff; padding:8px 10px; font-size:.9rem; }
         #voice-input-btn.voice-active { background:#b52f3b; color:#fff; }
         #send-question-btn:disabled { opacity:.55; cursor:default; }
+        .topic-item { display:flex; align-items:center; gap:12px; width:100%; border:2px solid transparent; color:#f1f3fa; font-family:inherit; text-align:left; padding:12px; transition:background .15s, border-color .15s; }
+        .topic-item.completed { border-left:2px solid transparent; }
+        .topic-item:hover { background:rgba(135,149,220,.22); transform:none; }
+        .topic-item:focus-visible { outline:3px solid #ddd4ff; outline-offset:2px; }
+        .topic-copy { display:flex; flex-direction:column; gap:5px; min-width:0; }
+        .topic-title { overflow-wrap:anywhere; }
+        .topic-progress-mark { display:flex; align-items:center; justify-content:center; width:26px; height:26px; flex:none; border:2px solid #b7c2d7; border-radius:6px; background:#20263b; color:#132a25; font-size:20px; font-weight:700; }
+        .topic-item.completed .topic-progress-mark { background:#00e99b; border-color:#00e99b; }
+        .topic-item.is-current { border-color:#b6a0ff; background:rgba(151,117,255,.18); }
+        .topic-item.is-current:hover { background:rgba(151,117,255,.27); }
+        .topic-current-label { color:#e2d9ff; font-size:.78rem; font-weight:600; }
+        @media(prefers-reduced-motion:reduce) { .topic-item { transition:none; } }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -986,14 +998,17 @@
 
                 sortedTopics.forEach(topic => {
                     const isCompleted = isTopicCompleted(topic.id);
-                    let statusClass = isCompleted ? 'completed' : '';
-
-                    const div = document.createElement('div');
-                    div.className = `topic-item ${statusClass}`;
-                    div.onclick = () => selectTopic(topic);
-                    div.innerHTML = `<div class="topic-class">${isCompleted ? '✅' : '📖'}</div>
-                                    <div class="topic-title">${escapeHtml(topic.title)}</div>`;
-                    container.appendChild(div);
+                    const isCurrent = currentTopic?.id === topic.id;
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = `topic-item${isCompleted ? ' completed' : ''}${isCurrent ? ' is-current' : ''}`;
+                    button.setAttribute('aria-current', isCurrent ? 'location' : 'false');
+                    button.setAttribute('aria-label', `${topic.title}. ${isCompleted ? 'Пройдена' : 'Ещё не пройдена'}${isCurrent ? '. Сейчас изучаем' : ''}`);
+                    button.onclick = () => selectTopic(topic);
+                    button.innerHTML = `<span class="topic-progress-mark" aria-hidden="true">${isCompleted ? '✓' : ''}</span>
+                        <span class="topic-copy"><span class="topic-title">${escapeHtml(topic.title)}</span>
+                        ${isCurrent ? '<span class="topic-current-label">Сейчас изучаем</span>' : ''}</span>`;
+                    container.appendChild(button);
                 });
             }
         }
@@ -1103,6 +1118,7 @@
             isOpeningTopic = true;
             lessonReady = false;
             currentTopic = topic;
+            renderTopics();
             currentExplanation = '';
             isReexplaining = false;
             document.getElementById('reexplain-btn').disabled = true;

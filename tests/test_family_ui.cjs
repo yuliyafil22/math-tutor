@@ -73,6 +73,18 @@ const b = {id: 'child-b', display_name: 'Александр', avatar: 'fox', gra
 context.a = a; context.b = b;
 
 (async () => {
+  run("topics=[{id:101,class_num:5,title:'Пройденная тема',order_num:1},{id:102,class_num:5,title:'Текущая тема',order_num:2}]; studentProgress={101:{completed:true}};currentTopic=topics[1];renderTopics()");
+  let topicButtons=elements.get('topics-list').children.filter(e=>e.className?.includes('topic-item')).slice(-2);
+  assert.match(topicButtons[0].className,/completed/);
+  assert.ok(!topicButtons[0].className.includes('is-current'));
+  assert.match(topicButtons[1].className,/is-current/);
+  assert.match(topicButtons[1].innerHTML,/Сейчас изучаем/);
+  assert.equal(topicButtons[1].type,'button');
+  run('currentTopic=topics[0];renderTopics()');
+  topicButtons=elements.get('topics-list').children.filter(e=>e.className?.includes('topic-item')).slice(-2);
+  assert.match(topicButtons[0].className,/completed is-current/);
+  assert.ok(!topicButtons[1].className.includes('is-current'));
+  run('topics=[];studentProgress={};currentTopic=null');
   const lesson = run('renderAssistantMarkdown("### Цифра и число\\nТекст\\n\\n1. **Значение цифры:**\\nТекст\\n\\n### Пример\\n325 = 300 + 20 + 5\\n\\n### Итог\\nЗапомни правило.")');
   assert.match(lesson,/<h3>Значение цифры<\/h3>/);
   assert.ok(!lesson.includes('<ol>'));
