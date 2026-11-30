@@ -31,6 +31,19 @@ class DailyQuotaTests(unittest.TestCase):
             db=Mock();db.rpc.return_value.execute.return_value.data=result
             with self.assertRaises(HTTPException) as error:DailyAiQuota(db).check(ADULT_A)
             self.assertEqual(error.exception.status_code,503)
+    def test_rpc_diagnostic_logs_only_safe_code(self):
+        for code, expected in [('42501','42501'),('PGRST202','PGRST202'),('private details','unavailable')]:
+            db=Mock();error=RuntimeError('sensitive provider payload')
+            error.code=code
+            db.rpc.side_effect=error
+            with self.assertLogs('daily_quota',level='WARNING') as logs:
+                with self.assertRaises(HTTPException):DailyAiQuota(db).check(ADULT_A)
+            output=' '.join(logs.output)
+            self.assertIn('code='+expected,output)
+            self.assertNotIn('sensitive',output)
+            self.assertNotIn('private details',output)
+            self.assertNotIn(ADULT_A,output)
+
     def test_migration_has_atomic_increment_and_service_only_execution(self):
         sql=(Path(__file__).resolve().parents[1]/'migrations/004_daily_ai_quota.sql').read_text(encoding='utf-8-sig').lower()
         for clause in ["on conflict (owner_id, usage_day) do update",'where usage.request_count < 100','return found',"at time zone 'asia/qyzylorda'",'security invoker','enable row level security','from public, anon, authenticated','to service_role','begin;','commit;']:
