@@ -5,7 +5,7 @@ import random
 import re
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
-from test_variants import comparison_test, ensure_new, numbers, shuffle_test
+from test_variants import notation_test, comparison_test, ensure_new, numbers, shuffle_test
 from lesson_settings import validate_test_questions
 
 
@@ -32,6 +32,34 @@ class VariantTests(unittest.TestCase):
                         expected=min(nums) if ('меньше' in text or 'наименьшее' in text) else max(nums)
                         self.assertEqual(int(answer),expected)
                 previous.extend(q['text'] for q in questions)
+
+    def test_notation_repeated_variants_have_correct_keys(self):
+        place_values={'десятков':10,'сотен':100,'тысяч':1000,'десятков тысяч':10000}
+        for level in ['medium','hard']:
+            history=[]
+            for seed in range(100):
+                questions=notation_test(level,history[-50:],random.Random(seed))
+                validate_test_questions(questions)
+                ensure_new(questions,history[-50:])
+                for q in questions:
+                    text=q['text'];values=list(map(int,re.findall(r'\d+',text)))
+                    if text.startswith('Сколько цифр'):
+                        expected=len(str(values[0]))
+                    elif text.startswith('Запиши одним числом'):
+                        expected=sum(values)
+                    elif text.startswith('Вставь'):
+                        expected=values[0]-values[1]
+                    else:
+                        name=next(name for name in sorted(place_values,key=len,reverse=True) if name in text)
+                        power=place_values[name];n=values[0]
+                        if text.startswith('Какая цифра'):expected=n//power%10
+                        elif text.startswith('Чему равно'):expected=(n//power%10)*power
+                        elif text.startswith('Сколько всего'):expected=n//power
+                        else:expected=n-(n//power%10)*power
+                    self.assertEqual(int(q['correct']),expected,text)
+                    if q.get('options'):
+                        self.assertEqual(sum(int(o)==expected for o in q['options']),1)
+                history.extend(q['text'] for q in questions)
 
     def test_shuffle_preserves_letter_keys_and_inputs(self):
         questions=[{'type':'choice','text':f'Вопрос {i}','options':['10','20','30','40'],'correct':'B'} for i in range(5)]

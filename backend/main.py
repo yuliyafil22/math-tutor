@@ -13,12 +13,12 @@ try:
     from .family import AuthGateway, create_family_router
     from .safe_ai import create_ai_router
     from .lesson_settings import difficulty_instruction, validate_test_questions
-    from .test_variants import comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
+    from .test_variants import notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 except ImportError:
     from family import AuthGateway, create_family_router
     from safe_ai import create_ai_router
     from lesson_settings import difficulty_instruction, validate_test_questions
-    from test_variants import comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
+    from test_variants import notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 
 load_dotenv()
 
@@ -190,6 +190,8 @@ async def generate_tests(request: dict):
     try:
         topic_title = request.get("topic_title", "")
         num_questions = 5  # Fixed topic check, regardless of old client request count.
+        if ' '.join(topic_title.lower().split()) == 'запись натуральных чисел' and request.get('grade',5) == 5:
+            return {"questions": notation_test(difficulty, previous), "difficulty": difficulty}
         if ' '.join(topic_title.lower().split()) == 'сравнение натуральных чисел':
             return {"questions": comparison_test(difficulty, previous), "difficulty": difficulty}
 
