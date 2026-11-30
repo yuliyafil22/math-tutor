@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 try:
-    from .number_lines import prepare_number_lines
+    from .number_lines import prepare_number_lines, coordinate_test
     from .checked_stories import replace_ai_story
     from .family import AuthGateway, create_family_router
     from .safe_ai import create_ai_router
@@ -18,7 +18,7 @@ try:
     from .control_variants import control_test
     from .test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
 except ImportError:
-    from number_lines import prepare_number_lines
+    from number_lines import prepare_number_lines, coordinate_test
     from checked_stories import replace_ai_story
     from family import AuthGateway, create_family_router
     from safe_ai import create_ai_router
@@ -201,6 +201,8 @@ async def generate_tests(request: dict):
         members=request.get('assessment_topics')
         if members:
             return {'questions':control_test(members,difficulty,previous),'difficulty':difficulty}
+        if ' '.join(topic_title.lower().split()) == 'координатный луч' and request.get('grade',5) == 5:
+            return {'questions':coordinate_test(difficulty,previous),'difficulty':difficulty}
         coverage=request.get('coverage_topics')
         num_questions = 5  # Fixed topic check, regardless of old client request count.
         if ' '.join(topic_title.lower().split()) == 'арифметика с натуральными числами' and request.get('grade',5)==5:

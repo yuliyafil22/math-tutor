@@ -11,7 +11,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from lesson_settings import difficulty_instruction, validate_test_questions, validate_problem_mix, validate_local_currency
-from number_lines import prepare_number_lines
+from number_lines import prepare_number_lines, coordinate_test
 from checked_stories import replace_ai_story
 from control_variants import control_test
 from test_variants import arithmetic_test, notation_test, comparison_test, ensure_new, previous_questions, shuffle_test, variation_prompt
@@ -32,7 +32,7 @@ class GenerationTests(unittest.TestCase):
         tree = ast.parse((ROOT / 'backend/main.py').read_text(encoding='utf-8'))
         fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'generate_tests')
         fn.decorator_list = []
-        namespace = dict(control_test=control_test,prepare_number_lines=prepare_number_lines,replace_ai_story=replace_ai_story,json=json, re=re, HTTPException=HTTPException,
+        namespace = dict(coordinate_test=coordinate_test,control_test=control_test,prepare_number_lines=prepare_number_lines,replace_ai_story=replace_ai_story,json=json, re=re, HTTPException=HTTPException,
             arithmetic_test=arithmetic_test, notation_test=notation_test, comparison_test=comparison_test, ensure_new=ensure_new, previous_questions=previous_questions, shuffle_test=shuffle_test, variation_prompt=variation_prompt,
             difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions, validate_problem_mix=validate_problem_mix, validate_local_currency=validate_local_currency,
             client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate))))
@@ -91,6 +91,18 @@ class GenerationTests(unittest.TestCase):
                 validate_test_questions(self.questions[:count] if count < 5 else self.questions + self.questions[:1])
         self.questions[0] = {'type':'choice','text':'Вопрос','correct':'9','options':['1','2','3','4']}
         with self.assertRaises(ValueError): validate_test_questions(self.questions)
+
+    def test_coordinate_retake_does_not_call_model(self):
+        history=[]
+        for level in ('medium', 'hard'):
+            for _ in range(40):
+                result=asyncio.run(self.generate({'topic_title':'Координатный луч','grade':5,'difficulty':level,'previous_questions':history[-50:]}))
+                self.assertEqual(len(result['questions']),5)
+                ensure_new(result['questions'],history[-50:])
+                self.assertEqual(result['questions'][-1]['task_kind'],'word_problem')
+                self.assertEqual(sum('number_line' in q for q in result['questions']),1)
+                history.extend(q['text'] for q in result['questions'])
+        self.assertEqual(self.calls,[])
 
     def test_comparison_uses_verified_generator_without_model(self):
         result=asyncio.run(self.generate({'topic_title':'Сравнение натуральных чисел'}))

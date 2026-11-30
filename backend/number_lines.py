@@ -1,6 +1,42 @@
 """Server-owned visual data for natural-number coordinate-ray selection."""
 import re
 
+
+def coordinate_test(level, previous, rng=None):
+    """Five natural-coordinate questions with computed keys, no AI dependency."""
+    import random
+    from checked_stories import checked_story
+    from test_variants import ensure_new, shuffle_test
+    from lesson_settings import validate_problem_mix
+    if level not in ('medium', 'hard'):
+        raise ValueError('Неизвестная сложность')
+    rng = rng or random.SystemRandom()
+    upper = 150 if level == 'medium' else 1500
+    for _ in range(1000):
+        target = rng.randint(1, upper)
+        start = rng.randint(1, upper)
+        distance = rng.randint(2, upper)
+        step = rng.randint(2, 15 if level == 'medium' else 50)
+        count = rng.randint(3, 30 if level == 'medium' else 100)
+        end = rng.randint(2, upper)
+        def question(text, answer):
+            return {'type':'number', 'task_kind':'exercise', 'text':text,
+                    'correct':str(answer), 'answer_verified':True}
+        questions = [
+            question(f'На координатном луче отметьте число {target}.', target),
+            question(f'На координатном луче точки A и B имеют координаты {start} и {start+distance}. Чему равно расстояние между ними?', distance),
+            question(f'На координатном луче соседние деления отличаются на {step}. Какова координата {count}-го деления после нуля?', step*count),
+            question(f'Сколько единичных отрезков находится на координатном луче между точками с координатами 0 и {end}?', end),
+            checked_story('Координатный луч', previous, rng, level),
+        ]
+        try:
+            ensure_new(questions, previous)
+        except ValueError:
+            continue
+        validate_problem_mix(questions)
+        return shuffle_test(prepare_number_lines(questions), rng)
+    raise ValueError('Не удалось подобрать новый вариант по координатному лучу')
+
 def prepare_number_lines(questions):
     if not isinstance(questions,list):return questions
     for question in questions:
