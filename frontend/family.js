@@ -153,7 +153,8 @@ function resetStudent() {
     isSavingResult = false;
     currentDifficulty = 'medium';
     syncDifficultyButtons();
-    if (recognition) { try { recognition.abort(); } catch (_) {} }
+    if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
+    else if (recognition) { try { recognition.abort(); } catch (_) {} }
     stopSpeech();
     topicSpeechControls.clear();
     isListening = false;

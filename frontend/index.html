@@ -452,6 +452,9 @@
         .loading-spinner { width:22px; height:22px; flex:none; border:3px solid #64748b; border-top-color:#00ff9d; border-radius:50%; animation:topic-spin 1s linear infinite; }
         @keyframes topic-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .loading-spinner { animation:none; } }
+        .voice-input-status { color:#dce7ff; padding:8px 10px; font-size:.9rem; }
+        #voice-input-btn.voice-active { background:#b52f3b; color:#fff; }
+        #send-question-btn:disabled { opacity:.55; cursor:default; }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css">
 </head>
@@ -554,15 +557,17 @@
 
                 <div id="exercises-bar" class="exercises-bar" style="display: none;"></div>
 
+                <div id="voice-input-status" class="voice-input-status" role="status" aria-live="polite" hidden></div>
                 <div class="chat-input">
                     <input type="text" id="question-input" placeholder="Задай вопрос по математике..." onkeypress="if(event.key==='Enter') askQuestion()">
-                    <button onclick="askQuestion()">Отправить</button>
+                    <button id="send-question-btn" onclick="askQuestion()">Отправить</button>
                 </div>
             </div>
         </div>
     </div>
 
     <script src="tutor-avatar.js"></script>
+    <script src="voice-input.js"></script>
     <script>
         const API_URL = 'https://math-tutor-nqy3.onrender.com';
         let topics = [];
@@ -704,6 +709,7 @@
         }
 
         function speakText(text) {
+            if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             stopSpeech();
             if (!speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
                 addMessage('system', 'В этом браузере озвучка недоступна.');
@@ -900,52 +906,6 @@
             notice.parentElement.classList.add('topic-notice');
         }
 
-        function initSpeechRecognition() {
-            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-                recognition = new SpeechRecognition();
-                recognition.lang = 'ru-RU';
-                recognition.continuous = false;
-                recognition.interimResults = false;
-                recognition.onresult = function(event) {
-                    document.getElementById('question-input').value = event.results[0][0].transcript;
-                    askQuestion();
-                    stopVoiceInput();
-                };
-                recognition.onerror = function() { stopVoiceInput(); addMessage('bot', 'Не удалось распознать голос.'); };
-                recognition.onend = function() { stopVoiceInput(); };
-                return true;
-            }
-            return false;
-        }
-
-        function toggleVoiceInput() {
-            if (!recognition && !initSpeechRecognition()) {
-                addMessage('bot', 'Голосовой ввод не поддерживается в этом браузере.');
-                return;
-            }
-            if (isListening) stopVoiceInput();
-            else startVoiceInput();
-        }
-
-        function startVoiceInput() {
-            recognition.start();
-            isListening = true;
-            const btn = document.getElementById('voice-input-btn');
-            btn.classList.add('voice-active');
-            btn.innerHTML = '🔴 Слушаю...';
-            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
-        }
-
-        function stopVoiceInput() {
-            if (recognition) try { recognition.stop(); } catch(e) {}
-            isListening = false;
-            const btn = document.getElementById('voice-input-btn');
-            btn.classList.remove('voice-active');
-            btn.innerHTML = '🎤 Спросить голосом';
-            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
-        }
-
         async function loadTopics() {
             const requestEpoch = studentEpoch;
             try {
@@ -1097,6 +1057,7 @@
         async function selectTopic(topic) {
             if (!currentStudent || isSavingResult) return;
             if (!closeTestPanel(true)) return;
+            if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             if (typeof journalReady !== 'undefined') journalReady = false;
             collapseTopics();
             studentEpoch++;
@@ -1227,6 +1188,7 @@
             if (!currentStudent || !currentTopic || isSavingResult) return;
             const requestEpoch = studentEpoch;
             if (isGeneratingTest || testMode) return;
+            if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             isGeneratingTest = true;
             syncDifficultyButtons();
             const startBtn = document.getElementById('start-test-btn');
@@ -1460,6 +1422,11 @@
         }
 
         async function askQuestion() {
+            if (isListening) {
+                if (typeof voiceStatus === 'function') voiceStatus('Сначала нажми «Закончить запись», затем проверь вопрос.');
+                return;
+            }
+            if (typeof voiceStatus === 'function') voiceStatus();
             if (isOpeningTopic || (typeof journalReady !== 'undefined' && !journalReady)) return;
             const requestEpoch = studentEpoch;
             const input = document.getElementById('question-input');
