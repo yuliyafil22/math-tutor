@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Math Tutor — пиксельный исследователь</title>
-  <rect width="64" height="64" rx="14" fill="#1a1a2e"/>
-  <path d="M39 16L42 7" stroke="#799eb4" stroke-width="3"/>
-  <rect x="39" y="4" width="7" height="7" rx="1" fill="#48f4c2"/>
-  <path d="M13 17H49L54 22V50L49 55H13L8 50V22Z" fill="#182a3c" stroke="#5e849b" stroke-width="2"/>
-  <path d="M20 29H26V38H20ZM38 29H44V38H38Z" fill="#48f4c2"/>
-  <path d="M27 45Q32 50 37 45" fill="none" stroke="#48f4c2" stroke-width="2.5" stroke-linecap="round"/>
+  <title>Math Tutor — дружелюбный AI-тьютор</title>
+  <defs><linearGradient id="shell" x2="1" y2="1"><stop stop-color="#78ffe4"/><stop offset=".48" stop-color="#35d9ce"/><stop offset="1" stop-color="#9c83ff"/></linearGradient></defs>
+  <rect width="64" height="64" rx="16" fill="#1a2039"/>
+  <path d="M32 10v10" stroke="#c2b5ff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="9" r="4" fill="#7dffdc" stroke="#d0fff5"/>
+  <rect x="7" y="18" width="50" height="40" rx="15" fill="url(#shell)"/>
+  <rect x="12" y="23" width="40" height="29" rx="11" fill="#17263f" stroke="#bcfff0" stroke-opacity=".6"/>
+  <rect x="21" y="31" width="6" height="9" rx="3" fill="#6bffe1"/><rect x="37" y="31" width="6" height="9" rx="3" fill="#6bffe1"/>
+  <circle cx="23" cy="33" r="1.2" fill="#fff"/><circle cx="39" cy="33" r="1.2" fill="#fff"/>
+  <ellipse cx="18" cy="43" rx="2.5" ry="1.5" fill="#ff9ac0"/><ellipse cx="46" cy="43" rx="2.5" ry="1.5" fill="#ff9ac0"/>
+  <path d="M27 44q5 6 10 0" fill="none" stroke="#b0ffec" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
