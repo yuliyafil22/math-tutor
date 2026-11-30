@@ -1,0 +1,87 @@
+"""Extract only the generation function: never import main or load secrets."""
+import ast
+import asyncio
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'backend'))
+from lesson_settings import difficulty_instruction, validate_test_questions
+
+
+class HTTPException(Exception):
+    def __init__(self, status_code, detail): self.status_code = status_code
+
+
+class GenerationTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.questions = [{'type':'number','text':f'Задание {i}','correct':'1'} for i in range(5)]
+        def generate(**kwargs):
+            self.calls.append(kwargs)
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({'questions':self.questions})))])
+        tree = ast.parse((ROOT / 'backend/main.py').read_text(encoding='utf-8'))
+        fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'generate_tests')
+        fn.decorator_list = []
+        namespace = dict(json=json, re=re, HTTPException=HTTPException,
+            difficulty_instruction=difficulty_instruction, validate_test_questions=validate_test_questions,
+            client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=generate))))
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), '<offline generation>', 'exec'), namespace)
+        self.generate = namespace['generate_tests']
+        explain = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == 'explain_topic')
+        explain.decorator_list = []
+        namespace['SYSTEM_PROMPT'] = 'Tutor rules'
+        exec(compile(ast.Module(body=[explain], type_ignores=[]), '<offline explain>', 'exec'), namespace)
+        self.explain = namespace['explain_topic']
+
+    def test_reexplain_includes_previous_answer_and_new_instruction(self):
+        asyncio.run(self.explain({'topic_title':'Числа', 'reexplain':True, 'previous_explanation':'Старый пример'}))
+        messages = self.calls[0]['messages']
+        self.assertEqual(messages[2], {'role':'assistant','content':'Старый пример'})
+        self.assertIn('Объясни ту же тему иначе', messages[3]['content'])
+        self.assertIn('Используй новые примеры', messages[3]['content'])
+
+    def test_initial_explanation_has_no_previous_context(self):
+        asyncio.run(self.explain({'topic_title':'Числа'}))
+        self.assertEqual(len(self.calls[0]['messages']),2)
+
+    def test_reexplain_requires_bounded_previous_answer(self):
+        for previous in ('', None, 'x' * 30001):
+            with self.assertRaises(HTTPException):
+                asyncio.run(self.explain({'reexplain':True,'previous_explanation':previous}))
+        self.assertEqual(self.calls,[])
+
+    def test_default_medium_is_in_model_prompt(self):
+        result = asyncio.run(self.generate({'topic_title':'Числа'}))
+        self.assertEqual(result['difficulty'], 'medium')
+        self.assertIn('Уровень: средний', self.calls[0]['messages'][1]['content'])
+
+    def test_hard_is_in_model_prompt(self):
+        result = asyncio.run(self.generate({'topic_title':'Числа','difficulty':'hard'}))
+        self.assertEqual(result['difficulty'], 'hard')
+        self.assertIn('Уровень: сложный', self.calls[0]['messages'][1]['content'])
+
+    def test_invalid_difficulty_does_not_call_model(self):
+        for value in ('easy', None, [], {}):
+            with self.assertRaises(HTTPException) as error:
+                asyncio.run(self.generate({'difficulty':value}))
+            self.assertEqual(error.exception.status_code,422)
+        self.assertEqual(self.calls, [])
+
+    def test_old_client_cannot_request_six(self):
+        result = asyncio.run(self.generate({'num_questions':6}))
+        self.assertEqual(len(result['questions']),5)
+        self.assertIn('Сгенерируй 5',self.calls[0]['messages'][1]['content'])
+
+    def test_reject_wrong_count_and_malformed_options(self):
+        for count in (0,4,6):
+            with self.assertRaises(ValueError):
+                validate_test_questions(self.questions[:count] if count < 5 else self.questions + self.questions[:1])
+        self.questions[0] = {'type':'choice','text':'Вопрос','correct':'9','options':['1','2','3','4']}
+        with self.assertRaises(ValueError): validate_test_questions(self.questions)
+
+if __name__ == '__main__': unittest.main()

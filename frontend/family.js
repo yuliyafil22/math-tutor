@@ -139,6 +139,9 @@ function resetStudent() {
     currentStudent = null;
     currentTopic = null;
     currentExplanation = '';
+    isReexplaining = false;
+    document.getElementById('reexplain-btn').disabled = true;
+    document.getElementById('reexplain-btn').textContent = '🔄 Объяснить иначе';
     currentTests = [];
     userAnswers = [];
     studentProgress = {};
@@ -147,6 +150,8 @@ function resetStudent() {
     testMode = false;
     isGeneratingTest = false;
     isSavingResult = false;
+    currentDifficulty = 'medium';
+    syncDifficultyButtons();
     if (recognition) { try { recognition.abort(); } catch (_) {} }
     if (speechSynthesis) speechSynthesis.cancel();
     currentUtterance = null;
@@ -165,7 +170,7 @@ function resetStudent() {
     start.disabled = false;
     start.textContent = '📝 Пройти тест';
     document.getElementById('voice-input-btn').classList.remove('voice-active');
-    document.getElementById('voice-input-btn').textContent = '🎤 Голос';
+    document.getElementById('voice-input-btn').textContent = '🎤 Спросить голосом';
     updateSpeechButton(false);
     document.querySelector('.progress-stats')?.remove();
 }
@@ -278,3 +283,4 @@ async function initFamily() {
     } catch (error) { familyMessage(error.message || 'Войдите в аккаунт взрослого'); }
 }
 initFamily();
+

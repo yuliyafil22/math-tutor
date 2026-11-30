@@ -11,7 +11,8 @@ const elements = new Map();
 function element() {
   return {
     style: {}, value: '', textContent: '', innerHTML: '', children: [], hidden: false,
-    classList: {add() {}, remove() {}},
+    classList: {add() {}, remove() {}, toggle() {return true;}},
+    setAttribute() {},
     appendChild(child) {this.children.push(child); return child;},
     replaceChildren(...children) {this.children = children; this.innerHTML = '';},
     querySelectorAll() {return [];},
@@ -41,6 +42,112 @@ const b = {id: 'child-b', display_name: 'Александр', avatar: 'fox', gra
 context.a = a; context.b = b;
 
 (async () => {
+  const options = run("renderResultOptions({options:['1','2','3','<img src=x>'],correct:'B'},'3')");
+  assert.equal((options.match(/class="result-option[ "]/g) || []).length,4);
+  assert.match(options,/B\. 2/);
+  assert.match(options,/C\. 3/);
+  assert.equal((options.match(/Твой выбор/g) || []).length,1);
+  assert.equal((options.match(/Правильный ответ/g) || []).length,1);
+  assert.ok(!options.includes('<img'));
+  assert.equal(run("renderResultOptions({type:'number',correct:'1'},'1')"),'');
+  const notice = run("addMessage('system','Сохраняем результат…')");
+  assert.equal(notice.children.length,0);
+  run("setFamilySession({access_token:'test-access',refresh_token:'test-refresh'})");
+  context.fetch = async () => response({success:true,score:80});
+  for (const correct of [3,4,5]) {
+    run('resetStudent(); currentStudent=a; currentTopic={id:102}; currentExplanation="Объяснение"');
+    run(`currentTests=Array.from({length:5},(_,i)=>({type:'number',text:'Вопрос '+i,correct:'1'})); userAnswers=currentTests.map((q,i)=>({question:q.text,userAnswer:'1',correctAnswer:'1',is_correct:i<${correct}}))`);
+    await run('showTestResults()');
+    const resultStatus = elements.get('chat-messages').children.at(-1).children[0];
+    assert.match(resultStatus.textContent, new RegExp(`${correct} из 5`));
+    assert.equal(resultStatus.children.length,1); // Action group, no speech button.
+    assert.equal(resultStatus.children[0].children.length,2);
+    assert.equal(resultStatus.children[0].children[0].textContent,'Объяснить иначе');
+    assert.equal(resultStatus.children[0].children[1].textContent,'Пройти новый тест');
+    assert.equal(run('Boolean(studentProgress[102]?.completed)'),correct>=4);
+    if (correct===3) assert.match(resultStatus.textContent,/80%/);
+  }
+  run('resetStudent()');
+  const pressed = {};
+  const buttons = ['medium','hard'].map(level => ({
+    disabled:false, getAttribute: () => level,
+    setAttribute: (name,value) => {pressed[level] = value;},
+    classList: {toggle: (name,value) => {pressed[level + 'Active'] = value;}},
+  }));
+  context.document.querySelectorAll = selector => selector === '.difficulty-btn' ? buttons : [];
+  run('syncDifficultyButtons()');
+  assert.equal(pressed.medium,'true');
+  assert.equal(pressed.hard,'false');
+  run("setDifficulty('hard')");
+  assert.equal(run('currentDifficulty'),'hard');
+  assert.equal(pressed.hardActive,true);
+  run('testMode=true');
+  run("setDifficulty('medium')");
+  assert.equal(run('currentDifficulty'),'hard');
+  run('resetStudent()');
+  assert.equal(run('currentDifficulty'),'medium');
+  assert.equal(pressed.mediumActive,true);
+  const formatted = run('renderAssistantMarkdown("### Заголовок\\n\\n**Важно**\\n\\n1. Первый\\n2. Второй\\n\\n- Пример\\n<img src=x onerror=alert(1)>")');
+  assert.match(formatted, /<h3>Заголовок<\/h3>/);
+  assert.match(formatted, /<strong>Важно<\/strong>/);
+  assert.match(formatted, /<ol><li>Первый<\/li><li>Второй<\/li><\/ol>/);
+  assert.match(formatted, /<ul><li>Пример<\/li><\/ul>/);
+  assert.ok(!formatted.includes('<img'));
+  assert.match(formatted, /&lt;img/);
+  // First topic selection never warns about a nonexistent test.
+  let confirmations = 0;
+  context.window.confirm = () => {confirmations++; return false;};
+  context.fetch = async url => url.endsWith('/exercises') ? response([]) : response({explanation:'Объяснение'});
+  run('currentStudent=a');
+  await run("selectTopic({id:102,title:'Числа'})");
+  assert.equal(confirmations,0);
+  assert.equal(run('currentTopic.id'),102);
+  const explanations = [];
+  context.fetch = async (url, options) => {
+    explanations.push(JSON.parse(options.body));
+    return response({explanation:'Новый пример ' + explanations.length});
+  };
+  await run('repeatExplanation()');
+  assert.equal(explanations[0].reexplain,true);
+  assert.equal(explanations[0].previous_explanation,'Объяснение');
+  assert.equal(run('currentExplanation'),'Новый пример 1');
+  await run('repeatExplanation()');
+  assert.equal(explanations[1].previous_explanation,'Новый пример 1');
+  context.fetch = async () => response({detail:'Unavailable'},503);
+  await run('repeatExplanation()');
+  assert.equal(run('currentExplanation'),'Новый пример 2');
+  assert.equal(run('isReexplaining'),false);
+  let releaseExplanation;
+  context.fetch = () => new Promise(resolve => {releaseExplanation = () => resolve(response({explanation:'Late answer'}));});
+  const pendingExplanation = run('repeatExplanation()');
+  await run('repeatExplanation()'); // A second click must not send another request.
+  run('studentEpoch++; currentExplanation="Другая тема"; isReexplaining=false');
+  releaseExplanation(); await pendingExplanation;
+  assert.equal(run('currentExplanation'),'Другая тема');
+  // Cancelling navigation preserves the current test and performs no requests.
+  run("testMode=true; currentTests=[{text:'Задание'}]; userAnswers=[{userAnswer:'1'}]");
+  const epochBefore = run('studentEpoch');
+  context.fetch = async () => {throw new Error('Cancelled navigation must not fetch');};
+  await run("selectTopic({id:103,title:'Луч'})");
+  assert.equal(confirmations,1);
+  assert.equal(run('currentTopic.id'),102);
+  assert.equal(run('currentTests.length'),1);
+  assert.equal(run('userAnswers.length'),1);
+  assert.equal(run('studentEpoch'),epochBefore);
+  context.window.confirm = () => true;
+  context.fetch = async url => url.endsWith('/exercises') ? response([]) : response({explanation:'Другая тема'});
+  await run("selectTopic({id:103,title:'Луч'})");
+  assert.equal(run('currentTopic.id'),103);
+  assert.equal(run('testMode'),false);
+  assert.equal(run('currentTests.length'),0);
+  // Closing during generation invalidates its response; saving cannot be closed.
+  run('isGeneratingTest=true');
+  const generationEpoch = run('studentEpoch');
+  assert.equal(run('closeTestPanel()'),true);
+  assert.ok(run('studentEpoch') > generationEpoch);
+  run('isSavingResult=true');
+  assert.equal(run('closeTestPanel()'),false);
+  run('resetStudent()');
   run("setFamilySession({access_token:'test-access',refresh_token:'test-refresh'})");
   const requests = [];
   context.fetch = async (url, options) => {

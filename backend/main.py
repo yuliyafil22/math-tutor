@@ -11,8 +11,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 try:
     from .family import AuthGateway, create_family_router
+    from .lesson_settings import difficulty_instruction, validate_test_questions
 except ImportError:
     from family import AuthGateway, create_family_router
+    from lesson_settings import difficulty_instruction, validate_test_questions
 
 load_dotenv()
 
@@ -123,32 +125,58 @@ async def get_topic_exercises(topic_id: int):
 
 @app.post("/explain")
 async def explain_topic(request: dict):
+    reexplain = request.get("reexplain", False)
+    previous = request.get("previous_explanation", "")
+    if not isinstance(reexplain, bool) or not isinstance(previous, str) or len(previous) > 30000:
+        raise HTTPException(422, "Некорректный запрос объяснения")
+    if reexplain and not previous.strip():
+        raise HTTPException(422, "Для нового объяснения нужно предыдущее")
     try:
         topic_title = request.get("topic_title", "Математика")
         prompt = f"Объясни тему '{topic_title}' для ученика 5 класса доступно и интересно."
 
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ]
+        if reexplain:
+            messages.extend([
+                {"role": "assistant", "content": previous},
+                {"role": "user", "content": (
+                    "Я не понял предыдущее объяснение. Объясни ту же тему иначе, "
+                    "а не просто переставь слова. Выбери другой способ: наглядную "
+                    "аналогию, конкретный разобранный пример или разбор типичной ошибки. "
+                    "Используй новые примеры и числа, не копируй начало и структуру "
+                    "предыдущего ответа. Сначала коротко изложи главную мысль, затем "
+                    "покажи решение по шагам. Сохрани определения и математическую "
+                    "корректность; ошибки прошлого ответа исправь. Оставайся в теме."
+                )},
+            ])
         response = client.chat.completions.create(
             model="gpt-4o-mini",
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt}
-            ]
+            messages=messages,
         )
         return {"explanation": response.choices[0].message.content}
     except Exception as e:
         print(f"❌ Ошибка в /explain: {e}")
-        return {"explanation": "Не удалось сгенерировать объяснение темы."}
+        raise HTTPException(503, "Не удалось сгенерировать объяснение темы. Попробуйте ещё раз") from None
 
 
 @app.post("/generate-tests")
 async def generate_tests(request: dict):
     """Генерация тестов по теме через OpenAI"""
+    difficulty = request.get("difficulty", "medium")
+    try:
+        level_instruction = difficulty_instruction(difficulty)
+    except ValueError:
+        raise HTTPException(422, "Допустимая сложность: medium или hard") from None
     try:
         topic_title = request.get("topic_title", "")
-        num_questions = request.get("num_questions", 5)
+        num_questions = 5  # Fixed topic check, regardless of old client request count.
 
         prompt = f"""Ты — опытный учитель математики.
 Сгенерируй {num_questions} тестов ПО ТЕМЕ: "{topic_title}".
+{level_instruction}
 Верни ТОЛЬКО JSON с вопросами по этой теме:
 {{
     "questions": [
@@ -167,7 +195,10 @@ async def generate_tests(request: dict):
         result_text = response.choices[0].message.content
         json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
         if json_match:
-            return json.loads(json_match.group())
+            result = json.loads(json_match.group())
+            result['questions'] = validate_test_questions(result.get('questions'))
+            result["difficulty"] = difficulty
+            return result
         return {"questions": []}
     except Exception as e:
         print(f"❌ Ошибка в /generate-tests: {e}")

@@ -1,0 +1,29 @@
+"""Pure lesson settings: no environment or service access."""
+def difficulty_instruction(level="medium"):
+    if level == "medium":
+        return "Уровень: средний. Базовые задания по теме, стандартные числа и один-два шага решения."
+    if level == "hard":
+        return "Уровень: сложный. Задания по той же теме с несколькими шагами, поиском ошибки и применением в новой ситуации. Не выходи за программу выбранной темы."
+    raise ValueError("Допустимая сложность: medium или hard")
+
+
+def validate_test_questions(questions):
+    if not isinstance(questions, list) or len(questions) != 5:
+        raise ValueError("Тест должен содержать ровно пять заданий")
+    for question in questions:
+        if not isinstance(question, dict) or question.get('type') not in ('choice', 'number'):
+            raise ValueError("Некорректный тип задания")
+        if not isinstance(question.get('text'), str) or not question['text'].strip():
+            raise ValueError("Нет текста задания")
+        if not isinstance(question.get('correct'), (str, int, float)) or isinstance(question['correct'], bool) or not str(question['correct']).strip():
+            raise ValueError("Нет правильного ответа")
+        question['correct'] = str(question['correct']).strip()
+        if question['type'] == 'choice':
+            options = question.get('options')
+            if not isinstance(options, list) or len(options) != 4 or not all(isinstance(o,str) and o.strip() for o in options) or len(set(options)) != 4:
+                raise ValueError("Нужно четыре различных варианта")
+            if question['correct'] not in options and question['correct'].upper() not in ('A','B','C','D'):
+                raise ValueError("Ответ не соответствует вариантам")
+        else:
+            question.pop('options', None)
+    return questions
