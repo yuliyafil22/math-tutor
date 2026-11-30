@@ -173,6 +173,7 @@ function resetStudent() {
     document.getElementById('voice-input-btn').classList.remove('voice-active');
     document.getElementById('voice-input-btn').textContent = '🎤 Спросить голосом';
     updateSpeechButton(false);
+    if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
     document.querySelector('.progress-stats')?.remove();
 }
 

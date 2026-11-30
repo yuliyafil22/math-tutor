@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Math Tutor — AI-репетитор по математике</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -408,7 +408,7 @@
         .lesson-example summary { padding: 8px 0; color: #dbe3ff; cursor: pointer; }
         .lesson-example button { margin: 4px 0; }
         .message-content .speak-btn { display: block; margin-top: 12px; }
-        @media (min-width: 1400px) {
+        @media (min-width: 1600px) {
             .topic-header { flex-wrap: nowrap; }
             .topic-header > .action-buttons { flex-wrap: nowrap; flex-shrink: 0; }
         }
@@ -453,11 +453,12 @@
         @keyframes topic-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .loading-spinner { animation:none; } }
     </style>
+    <link rel="stylesheet" href="tutor-avatar.css">
 </head>
 <body>
     <div id="login-overlay" class="login-overlay">
         <div class="login-card">
-            <h2>🐼 Math Tutor</h2>
+            <h2><span id="tutor-brand-avatar" aria-hidden="true"></span> Math Tutor</h2>
             <p class="family-intro">Аккаунт взрослого → выбор ребёнка → занятия</p>
             <form id="adult-form" onsubmit="event.preventDefault(); adultLogin(false)">
                 <label for="adult-email">Email взрослого</label>
@@ -518,7 +519,7 @@
         <div class="main-area">
             <div class="sticky-panel" id="sticky-panel" style="display: none;">
                 <div class="topic-header">
-                    <div class="topic-title-header" id="current-topic-title">Выберите тему</div>
+                    <div class="tutor-topic-heading"><span id="tutor-avatar-host" role="img" aria-label="AI-тьютор"></span><div class="topic-title-header" id="current-topic-title">Выберите тему</div></div>
                     <div class="action-buttons">
                         <div class="difficulty-selector">
                             <span style="color:#ddd; font-size:0.7rem;">Сложность теста:</span>
@@ -561,6 +562,7 @@
         </div>
     </div>
 
+    <script src="tutor-avatar.js"></script>
     <script>
         const API_URL = 'https://math-tutor-nqy3.onrender.com';
         let topics = [];
@@ -689,6 +691,7 @@
                 button.setAttribute('aria-label', label);
                 if (stop) stop.hidden = !active;
             }
+            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
         }
 
         function stopSpeech() {
@@ -876,6 +879,7 @@
                 content.appendChild(player);
                 updateSpeechButton();
             }
+            if (sender === 'bot' && typeof decorateTutorMessage === 'function') decorateTutorMessage(content, trustedResult ? 'support' : 'idle', 'AI-тьютор', !trustedResult && text === currentExplanation);
             messagesDiv.appendChild(messageDiv);
             if (!isOpeningTopic && !(typeof journalRestoring !== 'undefined' && journalRestoring)) messagesDiv.scrollTop = messagesDiv.scrollHeight;
             if (sender === 'bot' && autoSpeak) speakText(text);
@@ -930,6 +934,7 @@
             const btn = document.getElementById('voice-input-btn');
             btn.classList.add('voice-active');
             btn.innerHTML = '🔴 Слушаю...';
+            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
         }
 
         function stopVoiceInput() {
@@ -938,6 +943,7 @@
             const btn = document.getElementById('voice-input-btn');
             btn.classList.remove('voice-active');
             btn.innerHTML = '🎤 Спросить голосом';
+            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
         }
 
         async function loadTopics() {
@@ -1080,10 +1086,12 @@
 
         function setTopicLoadingLabel(content, text) {
             content.replaceChildren();
-            const spinner = document.createElement('span');
-            spinner.className = 'loading-spinner'; spinner.setAttribute('aria-hidden', 'true');
+            const spinner = typeof createTutorAvatar === 'function' ? createTutorAvatar('think') : document.createElement('span');
+            if (typeof createTutorAvatar !== 'function') spinner.className = 'loading-spinner';
+            spinner.setAttribute('aria-hidden', 'true');
             const label = document.createElement('span'); label.textContent = text;
             content.appendChild(spinner); content.appendChild(label);
+            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
         }
 
         async function selectTopic(topic) {
@@ -1152,6 +1160,7 @@
                 loading.parentElement?.remove();
                 if (requestEpoch === studentEpoch) {
                     isOpeningTopic = false;
+                    if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                     scrollLessonToStart();
                 }
             }
@@ -1167,7 +1176,9 @@
             button.disabled = true;
             button.textContent = '⏳ Объясняю иначе…';
             if (currentTopic) {
-                addMessage('system', '🔄 Объясню другим способом, с новым примером…', false);
+                const waiting = addMessage('system', 'Объясню другим способом, с новым примером…', false);
+                if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
+                if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                 try {
                     const response = await fetch(`${API_URL}/explain`, {
                         method: 'POST',
@@ -1189,8 +1200,10 @@
                     if (requestEpoch !== studentEpoch) return;
                     addMessage('system', 'Не удалось сгенерировать новое объяснение.', false);
                 } finally {
+                    waiting.parentElement?.remove();
                     if (requestEpoch === studentEpoch) {
                         isReexplaining = false;
+                        if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                         button.disabled = false;
                         button.textContent = '🔄 Объяснить иначе';
                     }
@@ -1221,7 +1234,9 @@
                 startBtn.disabled = true;
                 startBtn.textContent = '⏳ Генерация...';
             }
-            addMessage('system', `📝 Готовим тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)…`, false);
+            const waiting = addMessage('system', `Готовим тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)…`, false);
+            if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
+            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -1262,8 +1277,10 @@
                 console.error('Ошибка генерации теста:', error);
                 addMessage('system', '❌ Не удалось сгенерировать тест. Попробуй другую тему.', false);
             } finally {
+                waiting.parentElement?.remove();
                 if (requestEpoch !== studentEpoch) return;
                 isGeneratingTest = false;
+                if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                 syncDifficultyButtons();
                 if (startBtn) {
                     startBtn.disabled = false;
@@ -1454,7 +1471,10 @@
                 addMessage('system', 'Сейчас у нас активный тест! Ответь на вопросы в форме выше.', false);
                 return;
             }
-            addMessage('system', '🤔 Думаю...', false);
+            const waiting = addMessage('system', 'Думаю над твоим вопросом…', false);
+            waiting.classList.add('tutor-thinking');
+            if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
+            if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             try {
                 const response = await fetch(`${API_URL}/chat`, {
                     method: 'POST',
@@ -1469,19 +1489,23 @@
                 const data = await response.json();
                 if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
-                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
+                waiting.parentElement?.remove();
                 let answer = data.answer;
                 addMessage('bot', answer, false);
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
-                if (messagesDiv.lastChild && messagesDiv.lastChild.textContent.includes('Думаю')) messagesDiv.removeChild(messagesDiv.lastChild);
+                waiting.parentElement?.remove();
                 addMessage('system', 'Ошибка соединения. Попробуй позже.', false);
+            } finally {
+                waiting.parentElement?.remove();
+                if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             }
         }
 
         if (speechSynthesis) speechSynthesis.getVoices();
     </script>
+    <script>initTutorAvatar();</script>
     <script src="history.js"></script>
     <script src="family.js"></script>
 </body>
