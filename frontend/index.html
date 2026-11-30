@@ -438,6 +438,16 @@
             .chat-input button { padding: 10px; }
             .progress-stats { margin-bottom: 6px; }
         }
+        /* The lesson stream owns scrolling, including the active test. */
+        #test-panel { max-height:none; overflow:visible; margin:12px 0; }
+        .lesson-entry { width:100%; min-width:0; }
+        .lesson-entry > summary { cursor:pointer; color:#00ff9d; padding:12px; font-weight:600; }
+        .lesson-entry .message-content { max-width:none; }
+        .chat-messages > .message { flex-shrink:0; }
+        @media (max-width:767px) {
+            .chat-messages { max-height:none; overflow:visible; }
+            .chat-area { overflow:visible; }
+        }
     </style>
 </head>
 <body>
@@ -519,16 +529,17 @@
                 </div>
             </div>
 
+            <div class="chat-area">
+                <div class="chat-messages" id="chat-messages">
             <div class="test-panel" id="test-panel" style="display:none;">
                 <div class="test-panel-header">
                     <div class="test-panel-title">📝 ТЕСТ</div>
-                    <button class="btn btn-secondary" onclick="closeTestPanel()">✖ Закрыть</button>
+                    <button class="btn btn-secondary" onclick="closeTestPanel()">✖ Отменить тест</button>
                 </div>
                 <div id="test-area"></div>
             </div>
 
-            <div class="chat-area">
-                <div class="chat-messages" id="chat-messages">
+
                     <div class="message bot">
                         <div class="message-content">
                             Привет! Я твой AI-репетитор по математике. Выбери тему слева, и я помогу тебе её освоить!
@@ -863,6 +874,10 @@
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
             if (sender === 'bot' && autoSpeak) speakText(text);
+            if (typeof journalMessage === 'function') {
+                journalMessage(sender, text, trustedResult);
+                if (!journalRestoring && sender !== 'system' && !trustedResult) journalBlock(content, sender === 'user' ? 'Твой вопрос' : text === currentExplanation ? 'Объяснение темы' : 'Ответ тьютора');
+            }
             return content;
         }
 
@@ -870,7 +885,8 @@
             stopSpeech();
             topicSpeechControls.clear();
             const messagesDiv = document.getElementById('chat-messages');
-            messagesDiv.replaceChildren();
+            const testPanel = document.getElementById('test-panel');
+            messagesDiv.replaceChildren(testPanel);
             const notice = addMessage('system', `Изучаем тему: «${currentTopic?.title || '?'}»`);
             notice.parentElement.classList.add('topic-notice');
         }
@@ -1054,7 +1070,8 @@
 
         async function selectTopic(topic) {
             if (!currentStudent || isSavingResult) return;
-            if (!closeTestPanel()) return;
+            if (!closeTestPanel(true)) return;
+            if (typeof journalReady !== 'undefined') journalReady = false;
             collapseTopics();
             studentEpoch++;
             const requestEpoch = studentEpoch;
@@ -1076,6 +1093,16 @@
             await loadTopicExercises(topic.id);
             if (requestEpoch !== studentEpoch) return;
 
+            if (typeof loadJournal === 'function') {
+                try { if (await loadJournal(topic, requestEpoch)) return; }
+                catch (_) {
+                    if (requestEpoch !== studentEpoch) return;
+                    const status = addMessage('system', 'Не удалось загрузить историю. Чтобы не потерять прежние занятия, попробуй открыть тему ещё раз.');
+                    const retry = document.createElement('button'); retry.textContent = 'Загрузить историю';
+                    retry.className = 'btn btn-secondary'; retry.onclick = () => selectTopic(topic);
+                    status.appendChild(retry); return;
+                }
+            }
             try {
                 const response = await fetch(`${API_URL}/explain`, {
                     method: 'POST',
@@ -1095,6 +1122,7 @@
         }
 
         async function repeatExplanation() {
+            if (typeof journalReady !== 'undefined' && !journalReady) return;
             if (!currentTopic || !currentExplanation || isReexplaining || testMode || isGeneratingTest || isSavingResult) return;
             stopSpeech();
             const requestEpoch = studentEpoch;
@@ -1146,6 +1174,7 @@
         }
 
         async function startTest() {
+            if (typeof journalReady !== 'undefined' && !journalReady) return;
             if (!currentStudent || !currentTopic || isSavingResult) return;
             const requestEpoch = studentEpoch;
             if (isGeneratingTest || testMode) return;
@@ -1156,7 +1185,7 @@
                 startBtn.disabled = true;
                 startBtn.textContent = '⏳ Генерация...';
             }
-            addMessage('system', `📝 Генерирую новый тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)...`, false);
+            addMessage('system', `📝 Готовим тест (${currentDifficulty === 'medium' ? 'Средний' : 'Сложный'} уровень)…`, false);
             try {
                 const response = await fetch(`${API_URL}/generate-tests`, {
                     method: 'POST',
@@ -1190,6 +1219,7 @@
                 }
                 testMode = true;
                 userAnswers = [];
+                if (typeof journalSave === 'function') activeTestEntry = journalSave('test', {state:'draft', questions:currentTests, answers:[], difficulty:currentDifficulty});
                 displayTest();
             } catch (error) {
                 if (requestEpoch !== studentEpoch) return;
@@ -1206,10 +1236,12 @@
             }
         }
 
-        function closeTestPanel() {
+        function closeTestPanel(preserveDraft = false) {
             if (isSavingResult) return false;
             const hasActiveTest = testMode || isGeneratingTest;
-            if (hasActiveTest && !window.confirm('Закрыть тест? Твои ответы не сохранятся.')) return false;
+            if (preserveDraft && testMode && typeof journalDraft === 'function') journalDraft();
+            if (hasActiveTest && !window.confirm(preserveDraft ? 'Перейти к другой теме? Черновик теста сохранится.' : 'Отменить текущий тест? Его нельзя будет продолжить.')) return false;
+            if (!preserveDraft && testMode && typeof journalSave === 'function' && activeTestEntry) journalSave('test', {state:'cancelled', questions:currentTests, difficulty:currentDifficulty}, activeTestEntry);
             if (hasActiveTest) studentEpoch++; // Discard a late generation response.
             testMode = false;
             isGeneratingTest = false;
@@ -1245,7 +1277,11 @@
             });
             testHtml += `<button class="btn btn-primary submit-test-btn" onclick="submitTestAnswers()">📤 Ответить и проверить</button></div>`;
             if (area) area.innerHTML = testHtml;
-            if (panel) panel.style.display = 'block';
+            if (panel) {
+                document.getElementById('chat-messages').appendChild(panel);
+                panel.style.display = 'block';
+                panel.scrollIntoView?.({block:'start', behavior:'smooth'});
+            }
         }
 
         function submitTestAnswers() {
@@ -1265,7 +1301,7 @@
                 }
                 if (userAnswer !== null) {
                     const isCorrect = isAnswerCorrect(question, userAnswer);
-                    newAnswers.push({ question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
+                    newAnswers.push({ lesson_entry_id: typeof activeTestEntry === 'undefined' ? null : activeTestEntry, options: question.options || null, difficulty:currentDifficulty, question: question.text, userAnswer: userAnswer, is_correct: isCorrect, correctAnswer: question.correct });
                 }
             }
             if (!allAnswered) {
@@ -1292,18 +1328,12 @@
             }).join('') + '</ul>';
         }
 
-        async function showTestResults() {
-            const child = currentStudent;
-            const epoch = studentEpoch;
-            const topicId = currentTopic.id;
-            const questions = currentTests.slice();
-            const answers = userAnswers.slice();
-            isSavingResult = true;
-            const correctCount = userAnswers.filter(a => a.is_correct).length;
-            const score = Math.round(correctCount / currentTests.length * 100);
-            let resultsHtml = `<div class="test-container"><h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4><div style="text-align:center;font-size:1.3rem;margin:15px 0;">${correctCount} / ${currentTests.length} (${score}%)</div>`;
-            userAnswers.forEach((answer, idx) => {
-                const question = currentTests[idx];
+        function renderTestResults(questions, answers) {
+            const correctCount = answers.filter(a => a.is_correct).length;
+            const score = Math.round(correctCount / questions.length * 100);
+            let resultsHtml = `<div class="test-container"><h4>📊 РЕЗУЛЬТАТ ТЕСТА</h4><div style="text-align:center;font-size:1.3rem;margin:15px 0;">${correctCount} / ${questions.length} (${score}%)</div>`;
+            answers.forEach((answer, idx) => {
+                const question = questions[idx];
                 const isCorrect = answer.is_correct;
                 const userAnswer = answer.userAnswer;
                 const correctAnswer = answer.correctAnswer;
@@ -1319,7 +1349,25 @@
                     ${!isCorrect ? `<br><span style="color: #ffaa00;">✅ Правильный ответ: ${escapeHtml(displayCorrectAnswer)}</span>` : ''}</div></div>`;
             });
             resultsHtml += `</div>`;
-            addMessage('bot', resultsHtml, false, true);
+            return resultsHtml;
+        }
+
+        async function showTestResults() {
+            const child = currentStudent;
+            const epoch = studentEpoch;
+            const topicId = currentTopic.id;
+            const questions = currentTests.slice();
+            const answers = userAnswers.slice();
+            isSavingResult = true;
+            const correctCount = userAnswers.filter(a => a.is_correct).length;
+            const score = Math.round(correctCount / currentTests.length * 100);
+            const resultsHtml = renderTestResults(questions, answers);
+            const resultContent = addMessage('bot', resultsHtml, false, true);
+            if (typeof journalSave === 'function') {
+                journalSave('test', {state:'completed', questions, answers, score, difficulty:currentDifficulty}, activeTestEntry || journalId());
+                journalBlock(resultContent, `Результат теста · ${score}%`);
+                activeTestEntry = null;
+            }
 
             const status = addMessage('system', 'Сохраняем результат…');
             try {
@@ -1359,6 +1407,7 @@
         }
 
         async function askQuestion() {
+            if (typeof journalReady !== 'undefined' && !journalReady) return;
             const requestEpoch = studentEpoch;
             const input = document.getElementById('question-input');
             const question = input.value.trim();
@@ -1397,6 +1446,7 @@
 
         if (speechSynthesis) speechSynthesis.getVoices();
     </script>
+    <script src="history.js"></script>
     <script src="family.js"></script>
 </body>
 </html>

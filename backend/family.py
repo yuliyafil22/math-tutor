@@ -68,6 +68,43 @@ class HistorySave(BaseModel):
         return value
 
 
+class LessonEntry(BaseModel):
+    student_id: UUID
+    topic_id: int = Field(gt=0)
+    id: UUID
+    kind: Literal['explanation', 'question', 'answer', 'test']
+    payload: dict
+
+    @validator('payload')
+    def bounded_payload(cls, value, values):
+        import json
+        if len(json.dumps(value, ensure_ascii=False).encode('utf-8')) > 180000:
+            raise ValueError('Запись слишком большая')
+        if values.get('kind') != 'test':
+            if not isinstance(value.get('text'), str) or not value['text'].strip():
+                raise ValueError('Нужен текст записи')
+        else:
+            questions = value.get('questions')
+            if value.get('state') not in ('draft', 'completed', 'cancelled'):
+                raise ValueError('Неизвестное состояние теста')
+            if not isinstance(questions, list) or len(questions) != 5:
+                raise ValueError('Нужны пять вопросов')
+            for question in questions:
+                if not isinstance(question, dict) or not isinstance(question.get('text'), str):
+                    raise ValueError('Некорректный вопрос')
+                if not isinstance(question.get('correct'), (str, int, float)):
+                    raise ValueError('Нужен правильный ответ')
+                options = question.get('options')
+                if options is not None and (not isinstance(options, list) or len(options) != 4 or any(not isinstance(o,str) for o in options)):
+                    raise ValueError('Некорректные варианты ответа')
+            answers = value.get('answers', [])
+            if not isinstance(answers, list) or len(answers) > 5:
+                raise ValueError('Некорректные ответы')
+            if value['state'] == 'completed' and (len(answers) != 5 or any(not isinstance(a,dict) or not isinstance(a.get('is_correct'),bool) for a in answers)):
+                raise ValueError('Некорректный результат')
+        return value
+
+
 class AuthGateway:
     """Isolated REST calls: never sign in on the shared service-role DB client."""
 
@@ -200,5 +237,33 @@ def create_family_router(db, auth):
             **request.dict(exclude={"student_id"}), "student_id": str(request.student_id),
         }))
         return {"success": True}
+
+    @router.get('/lesson-entries')
+    def lesson_entries(student_id: UUID, topic_id: int, offset: int = 0, owner_id: str = Depends(adult)):
+        if topic_id <= 0 or offset < 0:
+            raise HTTPException(422, 'Некорректная тема или страница')
+        owned_child(student_id, owner_id)
+        rows = execute(db.table('tutor_lesson_entries').select('id,kind,payload,created_at')
+                       .eq('student_id', str(student_id)).eq('topic_id', topic_id)
+                       .order('created_at').order('id').range(offset, offset + 99))
+        return {'entries': rows}
+
+    @router.post('/lesson-entries')
+    def save_lesson_entry(request: LessonEntry, owner_id: str = Depends(adult)):
+        owned_child(request.student_id, owner_id)
+        execute(db.table('tutor_lesson_entries').upsert({
+            **request.dict(exclude={'student_id', 'id'}),
+            'student_id': str(request.student_id), 'id': str(request.id),
+        }, on_conflict='student_id,topic_id,id'))
+        return {'success': True}
+
+    @router.get('/test-history')
+    def test_history(student_id: UUID, topic_id: int, offset: int = 0, owner_id: str = Depends(adult)):
+        if topic_id <= 0 or offset < 0:
+            raise HTTPException(422, 'Некорректная тема или страница')
+        owned_child(student_id, owner_id)
+        return {'entries': execute(db.table('tutor_test_history')
+            .select('id,answers,score,total_questions,created_at').eq('student_id', str(student_id))
+            .eq('topic_id', topic_id).order('created_at').order('id').range(offset, offset + 99))}
 
     return router

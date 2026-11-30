@@ -162,7 +162,8 @@ function resetStudent() {
     document.getElementById('exercises-bar').replaceChildren();
     document.getElementById('test-area').replaceChildren();
     document.getElementById('topics-list').replaceChildren();
-    document.getElementById('chat-messages').replaceChildren();
+    document.getElementById('chat-messages').replaceChildren(document.getElementById('test-panel'));
+    if (typeof journalReady !== 'undefined') {journalReady = false; activeTestEntry = null;}
     document.getElementById('question-input').value = '';
     document.getElementById('current-topic-title').textContent = 'Выберите тему';
     const start = document.getElementById('start-test-btn');

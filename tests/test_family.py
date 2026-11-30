@@ -27,6 +27,8 @@ class Query:
         self.filters[key] = value
         return self
     def order(self, *_): return self
+    def range(self, *_): return self
+    def upsert(self, payload, **_): return self.insert(payload)
     def insert(self, payload):
         self.payload = payload
         return self
@@ -73,6 +75,29 @@ class Auth:
 
 
 class FamilyTests(unittest.TestCase):
+    def test_lesson_owner_and_size(self):
+        payload = {'student_id': CHILD_B, 'topic_id':102, 'id': CHILD_A,
+                   'kind':'explanation', 'payload':{'text':'Example'}}
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,404)
+        self.assertEqual(self.db.writes,[])
+        self.assertEqual(self.client.get(f'/lesson-entries?student_id={CHILD_B}&topic_id=102',headers=self.headers).status_code,404)
+        self.assertEqual(self.client.get(f'/test-history?student_id={CHILD_B}&topic_id=102',headers=self.headers).status_code,404)
+        payload['student_id'] = CHILD_A
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,200)
+        self.assertEqual(self.db.writes[-1][1]['student_id'],CHILD_A)
+        payload['payload']['text']='я'*180001
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,422)
+        payload.update(kind='test',payload={'state':'draft','questions':[]})
+        self.assertEqual(self.client.post('/lesson-entries',headers=self.headers,json=payload).status_code,422)
+
+    def test_lesson_reads_are_scoped(self):
+        self.db.rows['tutor_lesson_entries'] = [
+            {'student_id':CHILD_A,'topic_id':102,'id':'a'},
+            {'student_id':CHILD_B,'topic_id':102,'id':'b'},
+            {'student_id':CHILD_A,'topic_id':103,'id':'c'}]
+        data=self.client.get(f'/lesson-entries?student_id={CHILD_A}&topic_id=102',headers=self.headers)
+        self.assertEqual([e['id'] for e in data.json()['entries']],['a'])
+
     def setUp(self):
         self.db, self.auth = Database(), Auth()
         app = FastAPI()
