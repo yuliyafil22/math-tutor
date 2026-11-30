@@ -1202,14 +1202,9 @@
             }
             setTopicLoadingLabel(loading, 'Готовим объяснение темы…');
             try {
-                const response = await fetch(`${API_URL}/explain`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ topic_id: topic.id, topic_title: topic.title })
-                });
-                const data = await response.json();
+                const data = await aiRequest('/explain', { topic_id: topic.id, topic_title: topic.title });
                 if (requestEpoch !== studentEpoch) return;
-                if (!response.ok || typeof data.explanation !== 'string' || !data.explanation.trim()) throw new Error('Объяснение недоступно');
+                if (typeof data.explanation !== 'string' || !data.explanation.trim()) throw new Error('Объяснение недоступно');
                 currentExplanation = data.explanation || data;
                 document.getElementById('reexplain-btn').disabled = false;
                 addMessage('bot', currentExplanation, false);
@@ -1247,19 +1242,14 @@
                 if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
                 if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
                 try {
-                    const response = await fetch(`${API_URL}/explain`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
+                    const data = await aiRequest('/explain', {
                             topic_id: currentTopic.id,
                             topic_title: currentTopic.title,
                             reexplain: true,
-                            previous_explanation: currentExplanation
-                        })
-                    });
-                    const data = await response.json();
+                            previous_explanation: currentExplanation.slice(0,8000)
+                        });
                     if (requestEpoch !== studentEpoch) return;
-                    if (!response.ok || typeof data.explanation !== 'string' || !data.explanation.trim()) throw new Error('Объяснение недоступно');
+                    if (typeof data.explanation !== 'string' || !data.explanation.trim()) throw new Error('Объяснение недоступно');
                     const newExplanation = data.explanation;
                     currentExplanation = newExplanation;
                     addMessage('bot', newExplanation, false);
@@ -1318,23 +1308,18 @@
             if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             try {
-                const response = await fetch(`${API_URL}/generate-tests`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                const data = await aiRequest('/generate-tests', {
                         topic_id: testTopic.id,
                         topic_title: testTopic.title,
                         num_questions: 5,
                         previous_questions: getRecentTestQuestions(testTopic.id),
                         difficulty: currentDifficulty,
                         _t: Date.now()
-                    })
-                });
-                const data = await response.json();
+                    });
                 if (requestEpoch !== studentEpoch) return;
                 if (currentStudent?.id !== testStudent || currentTopic?.id !== testTopic.id) return;
                 let tests = data.questions || [];
-                if (!response.ok || !Array.isArray(tests) || tests.length !== 5) {
+                if (!Array.isArray(tests) || tests.length !== 5) {
                     addMessage('system', 'Не удалось получить пять заданий. Нажми «Пройти тест», чтобы попробовать ещё раз.');
                     return;
                 }
@@ -1592,25 +1577,21 @@
             if (typeof decorateTutorMessage === 'function') decorateTutorMessage(waiting, 'think');
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             try {
-                const response = await fetch(`${API_URL}/chat`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                const data = await aiRequest('/chat', {
                         topic_id: currentTopic?.id || 102,
                         topic_title: currentTopic?.title || 'Математика',
                         question: question,
-                        explanation: currentExplanation
-                    })
-                });
-                const data = await response.json();
+                        exercise_number: metadata?.exercise_number || null
+                    });
                 if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
                 waiting.parentElement?.remove();
                 const answer = data.answer;
-                if (!response.ok || typeof answer !== 'string' || !answer.trim()) throw new Error('Ответ недоступен');
+                if (typeof answer !== 'string' || !answer.trim()) throw new Error('Ответ недоступен');
                 if (metadata && !validExerciseAnswer(answer)) throw new Error('Разбор недоступен');
-                const content = addMessage('bot', answer, false, false, metadata);
-                if (metadata) {
+                const solved = metadata && data.kind === 'exercise';
+                const content = addMessage('bot', answer, false, false, solved ? metadata : {exercise_solution:false});
+                if (solved) {
                     registerExerciseSolution(metadata,content,answer);
                     const details = content.closest?.('details');
                     const summary = details?.querySelector('summary');
@@ -1621,7 +1602,7 @@
                 if (requestEpoch !== studentEpoch) return;
                 const messagesDiv = document.getElementById('chat-messages');
                 waiting.parentElement?.remove();
-                addMessage('system', 'Ошибка соединения. Попробуй позже.', false);
+                addMessage('system', error.message || 'Не удалось получить ответ. Попробуй позже.', false);
             } finally {
                 waiting.parentElement?.remove();
                 if (solutionKey && exerciseSolutions.get(solutionKey) === pendingSolution) exerciseSolutions.delete(solutionKey);

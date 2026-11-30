@@ -36,6 +36,8 @@ const context = vm.createContext({
 vm.runInContext(inline, context);
 vm.runInContext(family, context);
 const run = code => vm.runInContext(code, context);
+// This suite isolates journal behavior; authenticated transport is tested separately.
+run(`aiRequest=async(path,payload)=>{const response=await fetch(API_URL+path,{method:'POST',body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Unavailable');return data;}`);
 context.crypto = {randomUUID: () => '30000000-0000-0000-0000-000000000001'};
 vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(base,'frontend/exercise-history.js'),'utf8'),context);
@@ -45,7 +47,7 @@ vm.runInContext(fs.readFileSync(path.join(base,'frontend/exercise-history.js'),'
  run("currentStudent={id:'a'};currentTopic={id:102,title:'Числа'};lessonReady=true;journalReady=true;familyRequest=async()=>({success:true})");
  const first=run("openExercise({id:10,exercise_number:'10'})");
  await run("openExercise({id:10,exercise_number:'10'})");assert.equal(calls,1);
- release({ok:true,json:async()=>({answer:'Разбор задачи 10'})});await first;
+ release({ok:true,json:async()=>({answer:'Разбор задачи 10',kind:'exercise'})});await first;
  await run("openExercise({id:10,exercise_number:'10'})");assert.equal(calls,1);
  assert.equal(run("exerciseSolutions.get(exerciseKey('10')).pending"),false);
  run("currentTopic={id:103,title:'Другая тема'}");

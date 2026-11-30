@@ -148,8 +148,7 @@ def session_response(data):
             ("access_token", "refresh_token", "expires_in", "token_type") if key in data}
 
 
-def create_family_router(db, auth):
-    router = APIRouter()
+def family_dependencies(db, auth):
     bearer = HTTPBearer(auto_error=False)
 
     def adult(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
@@ -172,6 +171,14 @@ def create_family_router(db, auth):
                        .eq("id", str(student_id)).eq("owner_id", owner_id))
         if not rows:
             raise HTTPException(404, "Профиль не найден")
+
+    return adult, owned_child, execute
+
+
+def create_family_router(db, auth):
+    router = APIRouter()
+    bearer = HTTPBearer(auto_error=False)
+    adult, owned_child, execute = family_dependencies(db, auth)
 
     @router.post("/auth/register")
     def register(request: Credentials):

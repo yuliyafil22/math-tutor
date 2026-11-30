@@ -62,6 +62,15 @@ async function familyRequest(path, { method = 'GET', body, authenticated = true 
     return data;
 }
 
+async function aiRequest(path, payload) {
+    const child = currentStudent;
+    const epoch = studentEpoch;
+    if (!child) throw new Error('Выбери профиль ученика');
+    const data = await familyRequest(path, {method:'POST',body:{...payload,student_id:child.id}});
+    if (epoch !== studentEpoch || currentStudent?.id !== child.id) throw new Error('Занятие изменилось');
+    return data;
+}
+
 function showFamilyScreen(signedIn) {
     document.getElementById('login-overlay').style.display = 'flex';
     document.getElementById('main-app').style.display = 'none';

@@ -175,7 +175,7 @@ async function loadJournal(topic, epoch) {
                         legacyExercise = number ? {exercise_number:number,ambiguous:Boolean(legacyExercise)} : null;
                         if (number) exercise = {exercise_number:number};
                     } else if (entry.kind === 'answer') {
-                        if (!exercise && legacyExercise && !legacyExercise.ambiguous) exercise = legacyExercise;
+                        if (p.exercise_solution !== false && !exercise && legacyExercise && !legacyExercise.ambiguous) exercise = legacyExercise;
                         legacyExercise = null;
                     } else legacyExercise = null;
                 }

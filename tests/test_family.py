@@ -22,12 +22,19 @@ class Query:
         self.db, self.table, self.filters = db, table, {}
         self.payload = None
         self.bounds = None
+        self.memberships = {}
 
     def select(self, *_): return self
     def eq(self, key, value):
         self.filters[key] = value
         return self
-    def order(self, *_): return self
+    def order(self, *_, **kwargs): return self
+    def limit(self, count):
+        self.bounds=(0,count-1)
+        return self
+    def in_(self, key, values):
+        self.memberships[key]=values
+        return self
     def range(self, start, end):
         self.bounds=(start,end)
         return self
@@ -42,6 +49,7 @@ class Query:
             return SimpleNamespace(data=[row])
         rows = self.db.rows.get(self.table, [])
         rows=[r for r in rows if all(r.get(k) == v for k, v in self.filters.items())]
+        rows=[r for r in rows if all(r.get(k) in v for k,v in self.memberships.items())]
         if self.bounds: rows=rows[self.bounds[0]:self.bounds[1]+1]
         return SimpleNamespace(data=rows)
 

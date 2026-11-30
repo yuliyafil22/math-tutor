@@ -36,6 +36,8 @@ const context = vm.createContext({
 vm.runInContext(inline, context);
 vm.runInContext(family, context);
 const run = code => vm.runInContext(code, context);
+// This suite isolates journal behavior; authenticated transport is tested separately.
+run(`aiRequest=async(path,payload)=>{const response=await fetch(API_URL+path,{method:'POST',body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Unavailable');return data;}`);
 context.crypto = {randomUUID: () => '30000000-0000-0000-0000-000000000001'};
 vm.runInContext(fs.readFileSync(path.join(base,'frontend/history.js'),'utf8'),context);
 (async () => {

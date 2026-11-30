@@ -324,6 +324,19 @@ context.a = a; context.b = b;
   await run("Promise.all([familyRequest('/profiles'),familyRequest('/profiles')])");
   assert.equal(refreshCount,1);
 
+  // AI transport supplies the selected child and authenticated session.
+  run("currentStudent={id:'child-ai'}");
+  context.fetch=async(url,options)=>{
+    assert.equal(options.headers.Authorization,'Bearer new-access');
+    assert.equal(JSON.parse(options.body).student_id,'child-ai');
+    return response({answer:'Ответ'});
+  };
+  assert.equal((await run("aiRequest('/chat',{topic_id:102,question:'Почему?'})")).answer,'Ответ');
+  context.fetch=()=>new Promise(resolve=>{release=()=>resolve(response({answer:'Late'}));});
+  const pendingAi=run("aiRequest('/chat',{topic_id:102,question:'Почему?'})");
+  run('studentEpoch++');release();
+  await assert.rejects(pendingAi,/Занятие изменилось/);
+
   // Untrusted chat content is text, not an executable HTML fragment.
   run("addMessage('user','<img src=x onerror=alert(1)>')");
   const message = elements.get('chat-messages').children.at(-1).children[0];
