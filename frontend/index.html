@@ -815,9 +815,21 @@
             return false;
         }
 
+        function speechHeadingTitle(line) {
+            const heading = String(line).match(/^\s{0,3}#{1,6}\s+(.+)$/)
+                || String(line).match(/^\s*(?:\d+[.)]\s+)?\*\*([^*]+)\*\*\s*:?\s*$/)
+                || String(line).match(/^\s*__([^_]+)__\s*:?\s*$/)
+                || String(line).match(/^\s*(Пример|Итог|Главное запомнить):\s*$/i);
+            return heading ? heading[1].replace(/\*\*/g, '').replace(/[:.!?]+\s*$/, '').trim() : null;
+        }
+
         function textToSpeechFormat(text) {
             // Strip presentation BEFORE translating real mathematical operators.
             return String(text ?? '').replace(/\r\n?/g, '\n')
+                .split('\n').map(line => {
+                    const title = speechHeadingTitle(line);
+                    return title ? title + '.\n' : line;
+                }).join('\n')
                 .replace(/```[\s\S]*?```/g, '')
                 .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
                 .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -832,6 +844,7 @@
                 .replace(/<=|≤/g, ' меньше или равно ').replace(/>=|≥/g, ' больше или равно ')
                 .replace(/!=|≠/g, ' не равно ')
                 .replace(/</g, ' меньше ').replace(/>/g, ' больше ')
+                .replace(/((?:единиц\p{L}*|десятк\p{L}*|сотн\p{L}*|тысяч\p{L}*|цифр\p{L}*|числ\p{L}*|диапазон\p{L}*|интервал\p{L}*)\s*)\(\s*(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)\s*\)/giu, '$1от $2 до $3')
                 .replace(/([\d)])\s*[-−–]\s*(?=[\d(])/g, '$1 минус ')
                 .replace(/(^|[\s(=])[-−](?=\d)/g, '$1минус ')
                 .replace(/[—–]/g, '. ')
@@ -869,6 +882,7 @@
         const topicSpeechControls = new Set();
         let speechVoiceWait = null;
         let speechStartTimer = null;
+        let speechGapTimer = null;
         const SPEECH_BROWSER_HINT = 'Попробуй открыть тьютор в Google Chrome или Microsoft Edge. На iPhone и iPad попробуй Safari. Наличие русского голоса зависит от устройства. Все задания доступны и без озвучки.';
 
         function showSpeechNotice(message, retryLabel = 'Проверить ещё раз') {
@@ -964,11 +978,17 @@
             syncLessonControls();
         }
 
+        function clearSpeechGapTimer() {
+            if (speechGapTimer !== null) clearTimeout(speechGapTimer);
+            speechGapTimer = null;
+        }
+
         function stopSpeech() {
             // Invalidate callbacks before cancel(), which can dispatch late events.
             if (speechVoiceWait) speechVoiceWait.cancel();
             speechVoiceWait = null;
             clearSpeechStartTimer();
+            clearSpeechGapTimer();
             currentUtterance = null;
 
             speechState = 'idle';
@@ -1012,7 +1032,19 @@
             };
             utterance.onend = () => {
                 if (currentUtterance !== utterance) return;
-                if (speechIndex + 1 < speechParts.length) speakText(speechSource, speechIndex + 1);
+                if (speechIndex + 1 < speechParts.length) {
+                    const headingParts = new Set(String(speechSource).replace(/\r\n?/g, '\n').split('\n')
+                        .map(speechHeadingTitle).filter(Boolean).map(title => textToSpeechFormat(title + '.')));
+                    if (headingParts.has(speechParts[speechIndex])) {
+                        clearSpeechStartTimer(); currentUtterance = null; speechIndex++;
+                        const source = speechSource, index = speechIndex;
+                        const timer = setTimeout(() => {
+                            if (speechGapTimer !== timer || speechState !== 'playing') return;
+                            speechGapTimer = null; speakText(source, index);
+                        }, 450);
+                        speechGapTimer = timer; updateSpeechButton();
+                    } else speakText(speechSource, speechIndex + 1);
+                }
                 else finish();
             };
             utterance.onerror = event => {
@@ -1045,7 +1077,9 @@
 
         function toggleSpeech() {
             if (speechState === 'checking') return;
-            if (speechState === 'playing' && currentUtterance) {
+            if (speechState === 'playing' && speechGapTimer !== null) {
+                clearSpeechGapTimer(); speechState = 'paused';
+            } else if (speechState === 'playing' && currentUtterance) {
                 speechSynthesis.pause(); speechState = 'paused';
             } else if (speechState === 'paused' && currentUtterance) {
                 speechSynthesis.resume(); speechState = 'playing';

@@ -117,7 +117,35 @@ test('formatting is not multiplication and prose dashes are not minus',()=>{
   const f=fixture();
   const text=f.run(`textToSpeechFormat('### Способы\\n1. **Сравнение по величине:**\\n- Число — это количество.\\n2. **По разрядам:**')`);
   assert.doesNotMatch(text,/умножить|минус|[*#]/);
-  assert.match(text,/Пункт 1\. Сравнение/);assert.match(text,/Пункт 2\./);
+  assert.match(text,/Сравнение по величине\./);assert.match(text,/По разрядам\./);
+});
+
+test('headings are spoken separately with a cancellable pause',()=>{
+  const f=fixture([{lang:'ru-RU'}]);
+  f.run("currentExplanation='### Главная мысль\\nЧисла нужны для счёта.\\n**Цифры и числа:**\\nЦифр десять.';toggleSpeech()");
+  assert.equal(f.spoken[0].text,'Главная мысль.');f.spoken[0].onend();
+  f.tick(449);assert.equal(f.spoken.length,1);f.tick(1);
+  assert.equal(f.spoken[1].text,'Числа нужны для счёта.');f.spoken[1].onend();
+  assert.equal(f.spoken[2].text,'Цифры и числа.');f.spoken[2].onend();
+  f.run('toggleSpeech()');f.tick(1000);assert.equal(f.spoken.length,3);
+  assert.equal(f.run('speechState'),'paused');f.run('toggleSpeech()');
+  assert.equal(f.spoken[3].text,'Цифр десять.');
+});
+test('stop, seek and topic changes cancel heading delays',()=>{
+  for(const action of ['stopSpeech()',"stopSpeech();currentTopic={id:999}",'seekSpeech(2)']){
+    const f=fixture([{lang:'ru-RU'}]);f.run("currentExplanation='### Заголовок\\nПервое. Второе.';toggleSpeech()");
+    f.spoken[0].onend();f.run(action);const count=f.spoken.length;f.tick(1000);
+    assert.equal(f.spoken.length,count);assert.equal(f.run('speechGapTimer'),null);
+  }
+});
+test('labelled digit ranges are not subtraction; arithmetic stays minus',()=>{
+  const f=fixture();
+  for(const source of ['Единицы (1-9)','Единицы (1–9)','Цифры (0 — 9)','Десятки (10-90)']){
+    const spoken=f.run(`textToSpeechFormat(${JSON.stringify(source)})`);
+    assert.match(spoken,/от \d+ до \d+/);assert.doesNotMatch(spoken,/минус/);
+  }
+  assert.equal(f.run(`textToSpeechFormat('(7 - 3) = 4')`),'(7 минус 3) равно 4');
+  assert.equal(f.run(`textToSpeechFormat('7 – 3 = 4')`),'7 минус 3 равно 4');
 });
 test('arithmetic, comparisons, negative and decimal numbers retain meaning',()=>{
   const f=fixture();
