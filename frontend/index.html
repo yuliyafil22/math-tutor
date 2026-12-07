@@ -509,7 +509,7 @@
         .number-line-cell.line-selected .number-line-value { text-decoration:underline; text-underline-offset:4px; }
         /* Two rows: a flexible title, right-aligned actions, audio below difficulty. */
         .topic-header { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:start; gap:10px 14px; }
-        .topic-header > .action-buttons { display:grid; grid-template-columns:max-content repeat(3,max-content); gap:8px 6px; align-items:center; }
+        .topic-header > .action-buttons { display:grid; grid-template-columns:repeat(3,max-content); gap:8px 6px; align-items:center; }
         .tutor-topic-heading { min-width:0; }
         .topic-title-header { overflow-wrap:normal; word-break:normal; }
         .topic-audio-controls { grid-column:1 / -1; display:flex; align-items:center; gap:8px; min-width:0; }
@@ -528,6 +528,16 @@
             .topic-audio-controls { order:1; flex:1 0 100%; }
             .action-buttons .btn, .topic-audio-controls .btn { min-height:40px; height:40px; }
             #speech-seek { flex:1; width:auto; }
+        }
+        /* Reading actions stay with the topic; question input actions stay together. */
+        .lesson-reexplain-btn { display:block; margin-top:14px; }
+        .chat-input { align-items:center; flex-wrap:wrap; }
+        .chat-input #voice-input-btn { box-sizing:border-box; flex:0 0 174px; min-height:42px; white-space:nowrap; padding:10px 12px; font-size:.8rem; }
+        .chat-input #send-question-btn { min-height:42px; white-space:nowrap; }
+        @media (max-width:767px) {
+            .chat-input #question-input { flex:1 0 100%; width:100%; box-sizing:border-box; }
+            .chat-input #voice-input-btn { min-height:44px; }
+            .chat-input #send-question-btn { flex:1; min-height:44px; }
         }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css?v=2">
@@ -598,15 +608,15 @@
                 <div class="topic-header">
                     <div class="tutor-topic-heading"><span id="tutor-avatar-host" role="img" aria-label="AI-тьютор"></span><div class="topic-title-header" id="current-topic-title">Выберите тему</div></div>
                     <div class="action-buttons">
+
+
+                        <button class="btn btn-secondary" id="reexplain-btn" onclick="repeatExplanation()" disabled>🔄 Объяснить иначе</button>
+                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
                         <div class="difficulty-selector">
                             <span style="color:#ddd; font-size:0.7rem;">Сложность теста:</span>
                             <button class="difficulty-btn active" data-level="medium" aria-pressed="true" onclick="setDifficulty('medium')">Средний</button>
                             <button class="difficulty-btn" data-level="hard" aria-pressed="false" onclick="setDifficulty('hard')">Сложный</button>
                         </div>
-
-                        <button class="btn btn-secondary" id="reexplain-btn" onclick="repeatExplanation()" disabled>🔄 Объяснить иначе</button>
-                        <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
-                        <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
                         <div class="topic-audio-controls">
                             <button class="btn btn-secondary" id="speech-toggle-btn" onclick="toggleSpeech()">🔊 Озвучить тему</button>
                             <input id="speech-seek" type="range" min="0" max="0" step="1" value="0" aria-label="Место в озвучке темы" oninput="seekSpeech(this.value)" hidden disabled>
@@ -646,6 +656,7 @@
                 <div id="voice-input-status" class="voice-input-status" role="status" aria-live="polite" hidden></div>
                 <div class="chat-input">
                     <input type="text" id="question-input" placeholder="Задай вопрос по математике..." onkeypress="if(event.key==='Enter') askQuestion()">
+                    <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
                     <button id="send-question-btn" onclick="askQuestion()">Отправить</button>
                 </div>
             </div>
@@ -696,6 +707,10 @@
             const busy = isGeneratingTest || isSavingResult || isReexplaining;
             const disableQuestion = blocked || busy || testMode;
             document.getElementById('reexplain-btn').disabled = blocked || busy || testMode || !currentExplanation || isListening || Boolean(currentTopic?.assessment_section);
+            for (const button of topicReexplainControls) {
+                button.disabled = document.getElementById('reexplain-btn').disabled;
+                button.textContent = isReexplaining ? '⏳ Объясняю иначе…' : '🔄 Объяснить иначе';
+            }
             document.getElementById('start-test-btn').disabled = blocked || busy || isListening || !assessmentReady();
             document.getElementById('speech-toggle-btn').hidden = Boolean(currentTopic?.assessment_section);
             document.getElementById('speech-stop-btn').hidden = Boolean(currentTopic?.assessment_section) || speechState === 'idle';
@@ -880,6 +895,7 @@
         // ========== ГОЛОСОВОЙ ПЕРЕКЛЮЧАТЕЛЬ (ВКЛЮЧИТЬ / СТОП) ==========
         let speechState = 'idle';
         const topicSpeechControls = new Set();
+        const topicReexplainControls = new Set();
         let speechVoiceWait = null;
         let speechStartTimer = null;
         let speechGapTimer = null;
@@ -1202,19 +1218,13 @@
             messageDiv.appendChild(content);
             if (sender === 'bot' && !trustedResult && text === currentExplanation && !currentTopic?.assessment_section) {
                 const button = document.createElement('button');
-                const stop = document.createElement('button');
-                stop.type = button.type = 'button';
-                stop.textContent = '⏹ Стоп'; stop.hidden = true;
-                stop.className = 'btn btn-danger';
-                stop.onclick = stopSpeech;
-                button.onclick = toggleSpeech;
-                // Historical explanations also control the current topic player.
-                topicSpeechControls.add({button, stop});
-                const player = document.createElement('div');
-                player.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:12px';
-                player.appendChild(button); player.appendChild(stop);
-                content.appendChild(player);
-                updateSpeechButton();
+                button.type = 'button';
+                button.className = 'btn btn-secondary lesson-reexplain-btn';
+                button.textContent = '🔄 Объяснить иначе';
+                button.onclick = repeatExplanation;
+                topicReexplainControls.add(button);
+                content.appendChild(button);
+                syncLessonControls();
             }
             if (sender === 'bot' && typeof decorateTutorMessage === 'function') decorateTutorMessage(content, trustedResult ? 'support' : 'idle', 'AI-тьютор', !trustedResult && text === currentExplanation);
             messagesDiv.appendChild(messageDiv);
@@ -1230,6 +1240,7 @@
         function clearChat() {
             stopSpeech();
             topicSpeechControls.clear();
+            topicReexplainControls.clear();
             if (typeof clearExerciseHistory === 'function') clearExerciseHistory();
             const messagesDiv = document.getElementById('chat-messages');
             const testPanel = document.getElementById('test-panel');
