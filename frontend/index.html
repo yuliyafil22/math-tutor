@@ -507,6 +507,28 @@
         .number-line-value { display:block; margin-top:5px; font-size:14px; }
         .number-line-cell.line-correct { color:#75ffd2; font-weight:700; }
         .number-line-cell.line-selected .number-line-value { text-decoration:underline; text-underline-offset:4px; }
+        /* Two rows: a flexible title, right-aligned actions, audio below difficulty. */
+        .topic-header { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:start; gap:10px 14px; }
+        .topic-header > .action-buttons { display:grid; grid-template-columns:max-content repeat(3,max-content); gap:8px 6px; align-items:center; }
+        .tutor-topic-heading { min-width:0; }
+        .topic-title-header { overflow-wrap:normal; word-break:normal; }
+        .topic-audio-controls { grid-column:1 / -1; display:flex; align-items:center; gap:8px; min-width:0; }
+        .action-buttons .btn, .topic-audio-controls .btn { box-sizing:border-box; min-height:34px; height:34px; padding:8px 11px; line-height:18px; white-space:nowrap; }
+        #speech-toggle-btn { width:142px; flex:0 0 142px; }
+        #speech-seek { width:clamp(90px,12vw,200px); min-width:0; accent-color:#00efb0; margin:0; }
+        .topic-audio-controls [hidden] { display:none !important; }
+        @media (max-width:1200px) and (min-width:768px) {
+            .topic-header { grid-template-columns:minmax(0,1fr); }
+            .topic-header > .action-buttons { display:flex; flex-wrap:wrap; justify-content:start; }
+            .topic-audio-controls { flex:1 0 100%; }
+        }
+        @media (max-width:767px) {
+            .topic-header { grid-template-columns:minmax(0,1fr); }
+            .topic-header > .action-buttons { display:flex; flex-wrap:wrap; width:100%; }
+            .topic-audio-controls { order:1; flex:1 0 100%; }
+            .action-buttons .btn, .topic-audio-controls .btn { min-height:40px; height:40px; }
+            #speech-seek { flex:1; width:auto; }
+        }
     </style>
     <link rel="stylesheet" href="tutor-avatar.css?v=2">
 </head>
@@ -581,10 +603,15 @@
                             <button class="difficulty-btn active" data-level="medium" aria-pressed="true" onclick="setDifficulty('medium')">Средний</button>
                             <button class="difficulty-btn" data-level="hard" aria-pressed="false" onclick="setDifficulty('hard')">Сложный</button>
                         </div>
-                        <button class="btn btn-secondary" id="speech-toggle-btn" onclick="toggleSpeech()">🔊 Озвучить тему</button><button class="btn btn-danger" id="speech-stop-btn" onclick="stopSpeech()" hidden>⏹ Стоп</button>
+
                         <button class="btn btn-secondary" id="reexplain-btn" onclick="repeatExplanation()" disabled>🔄 Объяснить иначе</button>
                         <button class="btn btn-primary" id="start-test-btn" onclick="startTest()">📝 Пройти тест</button>
                         <button class="btn btn-primary" id="voice-input-btn" onclick="toggleVoiceInput()">🎤 Спросить голосом</button>
+                        <div class="topic-audio-controls">
+                            <button class="btn btn-secondary" id="speech-toggle-btn" onclick="toggleSpeech()">🔊 Озвучить тему</button>
+                            <input id="speech-seek" type="range" min="0" max="0" step="1" value="0" aria-label="Место в озвучке темы" oninput="seekSpeech(this.value)" hidden disabled>
+                            <button class="btn btn-danger" id="speech-stop-btn" onclick="stopSpeech()" hidden aria-label="Остановить озвучку">⏹ Стоп</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -789,17 +816,52 @@
         }
 
         function textToSpeechFormat(text) {
-            let formatted = text;
-            formatted = formatted.replace(/\+/g, ' плюс ');
-            formatted = formatted.replace(/-/g, ' минус ');
-            formatted = formatted.replace(/×/g, ' умножить на ');
-            formatted = formatted.replace(/÷/g, ' разделить на ');
-            formatted = formatted.replace(/\*/g, ' умножить на ');
-            formatted = formatted.replace(/\//g, ' разделить на ');
-            formatted = formatted.replace(/=/g, ' равно ');
-            formatted = formatted.replace(/\?/g, '');
-            formatted = formatted.replace(/\s+/g, ' ').trim();
-            return formatted;
+            // Strip presentation BEFORE translating real mathematical operators.
+            return String(text ?? '').replace(/\r\n?/g, '\n')
+                .replace(/```[\s\S]*?```/g, '')
+                .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+                .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+                .replace(/\*\*([\s\S]+?)\*\*|__([\s\S]+?)__/g, (_, a, b) => a || b)
+                .replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,:;!?]|$)/g, '$1$2')
+                .replace(/(^|\s)_([^_\n]+)_(?=\s|[.,:;!?]|$)/g, '$1$2')
+                .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+                .replace(/^\s*[-*•]\s+/gm, '')
+                .replace(/^\s*(\d+)[.)]\s+/gm, 'Пункт $1. ')
+                .replace(/[`#_«»“”"]/g, '')
+                .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+                .replace(/<=|≤/g, ' меньше или равно ').replace(/>=|≥/g, ' больше или равно ')
+                .replace(/!=|≠/g, ' не равно ')
+                .replace(/</g, ' меньше ').replace(/>/g, ' больше ')
+                .replace(/([\d)])\s*[-−–]\s*(?=[\d(])/g, '$1 минус ')
+                .replace(/(^|[\s(=])[-−](?=\d)/g, '$1минус ')
+                .replace(/[—–]/g, '. ')
+                .replace(/([\d)])\s*[:/]\s*(?=[\d(])/g, '$1 разделить на ')
+                .replace(/([\d)])\s*\*\s*(?=[\d(])/g, '$1 умножить на ')
+                .replace(/[×·⋅]/g, ' умножить на ').replace(/÷/g, ' разделить на ')
+                .replace(/\+/g, ' плюс ').replace(/=/g, ' равно ')
+                .replace(/\*/g, '').replace(/:/g, '. ')
+                .replace(/\s+/g, ' ').trim();
+        }
+
+        function speechFragments(text) {
+            const clean = textToSpeechFormat(text);
+            // Sentence boundaries do not split decimal numbers such as 1.5.
+            return clean.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+        }
+
+        let speechSource = '';
+        let speechParts = [];
+        let speechIndex = 0;
+
+        function seekSpeech(value) {
+            if (!speechParts.length || !['playing', 'paused'].includes(speechState)) return;
+            const index = Math.max(0, Math.min(speechParts.length - 1, Math.round(Number(value) || 0)));
+            const source = speechSource;
+            if (speechState === 'paused') {
+                currentUtterance = null; clearSpeechStartTimer();
+                speechSynthesis.cancel(); speechIndex = index;
+                updateSpeechButton();
+            } else speakText(source, index);
         }
 
         // ========== ГОЛОСОВОЙ ПЕРЕКЛЮЧАТЕЛЬ (ВКЛЮЧИТЬ / СТОП) ==========
@@ -882,7 +944,7 @@
 
         function updateSpeechButton() {
             const active = speechState !== 'idle';
-            const label = speechState === 'checking' ? '⏳ Проверяем озвучку…' : speechState === 'playing' ? '⏸ Пауза' : speechState === 'paused' ? '▶ Продолжить' : '🔊 Озвучить тему';
+            const label = speechState === 'checking' ? '⏳ Проверяем…' : speechState === 'playing' ? '⏸ Пауза' : speechState === 'paused' ? '▶ Продолжить' : '🔊 Озвучить тему';
             const controls = [{button: document.getElementById('speech-toggle-btn'), stop: document.getElementById('speech-stop-btn')}, ...topicSpeechControls];
             for (const {button, stop} of controls) {
                 if (!button) continue;
@@ -891,6 +953,13 @@
                 button.setAttribute('aria-label', label);
                 if (stop) stop.hidden = !active;
             }
+            const seek = document.getElementById('speech-seek');
+            const seekVisible = speechParts.length > 0 && ['playing', 'paused'].includes(speechState) && !currentTopic?.assessment_section;
+            seek.hidden = !seekVisible;
+            seek.disabled = !seekVisible;
+            seek.max = String(Math.max(0, speechParts.length - 1));
+            seek.value = String(speechIndex);
+            seek.setAttribute('aria-valuetext', `Фрагмент ${speechIndex + 1} из ${speechParts.length}`);
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             syncLessonControls();
         }
@@ -903,6 +972,7 @@
             currentUtterance = null;
 
             speechState = 'idle';
+            speechSource = ''; speechParts = []; speechIndex = 0;
             isSpeaking = false;
             if (speechSynthesis) speechSynthesis.cancel();
             showSpeechNotice('');
@@ -910,7 +980,7 @@
             updateSpeechButton();
         }
 
-        function speakText(text) {
+        function speakText(text, startIndex = 0) {
             if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             stopSpeech();
             if (!speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ||
@@ -921,7 +991,11 @@
             const voice = russianSpeechVoice();
             if (!voice) { waitForRussianSpeechVoice(); return; }
 
-            const utterance = new SpeechSynthesisUtterance(textToSpeechFormat(text).replace(/[*_#]/g, ''));
+            speechSource = String(text);
+            speechParts = speechFragments(text);
+            if (!speechParts.length) return;
+            speechIndex = Math.max(0, Math.min(speechParts.length - 1, startIndex));
+            const utterance = new SpeechSynthesisUtterance(speechParts[speechIndex]);
             currentUtterance = utterance;
             utterance.voice = voice;
             utterance.lang = String(voice.lang || 'ru-RU').trim().replace(/_/g, '-');
@@ -936,7 +1010,11 @@
                 speechState = 'idle'; isSpeaking = false;
                 updateSpeechButton();
             };
-            utterance.onend = finish;
+            utterance.onend = () => {
+                if (currentUtterance !== utterance) return;
+                if (speechIndex + 1 < speechParts.length) speakText(speechSource, speechIndex + 1);
+                else finish();
+            };
             utterance.onerror = event => {
                 if (currentUtterance !== utterance) return;
                 finish();
@@ -961,7 +1039,7 @@
                 speechSynthesis.cancel();
                 showSpeechNotice('Не получилось запустить озвучку. Нажми «Попробовать ещё раз». Если ошибка повторяется: ' + SPEECH_BROWSER_HINT, 'Попробовать ещё раз');
             }, 7000);
-            try { speechSynthesis.speak(utterance); }
+            try { if (speechSynthesis.paused) speechSynthesis.resume(); speechSynthesis.speak(utterance); }
             catch (_) { utterance.onerror({error:'unavailable'}); }
         }
 
@@ -971,6 +1049,8 @@
                 speechSynthesis.pause(); speechState = 'paused';
             } else if (speechState === 'paused' && currentUtterance) {
                 speechSynthesis.resume(); speechState = 'playing';
+            } else if (speechState === 'paused' && speechSource) {
+                speakText(speechSource, speechIndex);
             } else if (currentExplanation) {
                 speakText(currentExplanation);
             }
@@ -1311,6 +1391,13 @@
             hint.style.display = 'block'; hint.style.marginTop = '4px';
             label.appendChild(hint);
             content.appendChild(spinner); content.appendChild(label);
+            const seek = document.getElementById('speech-seek');
+            const seekVisible = speechParts.length > 0 && ['playing', 'paused'].includes(speechState) && !currentTopic?.assessment_section;
+            seek.hidden = !seekVisible;
+            seek.disabled = !seekVisible;
+            seek.max = String(Math.max(0, speechParts.length - 1));
+            seek.value = String(speechIndex);
+            seek.setAttribute('aria-valuetext', `Фрагмент ${speechIndex + 1} из ${speechParts.length}`);
             if (typeof syncTutorAvatar === 'function') syncTutorAvatar();
             syncLessonControls();
         }

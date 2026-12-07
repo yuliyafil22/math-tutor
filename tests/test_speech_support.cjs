@@ -109,7 +109,42 @@ test('pause, resume, stop and late events remain synchronized',()=>{
   assert.equal(f.spoken.length,1);assert.equal(f.synth.pauses,1);assert.equal(f.synth.resumes,1);
   const old=f.spoken[0];f.run('stopSpeech();toggleSpeech()');old.onend();old.onerror({error:'failed'});
   assert.equal(f.run('speechState'),'playing');assert.equal(f.elements.get('speech-support-notice').hidden,true);
-  f.spoken[1].onend();assert.equal(f.run('speechState'),'idle');
+  while(f.run('speechState')==='playing') f.spoken.at(-1).onend();
+  assert.equal(f.run('speechState'),'idle');
+});
+
+test('formatting is not multiplication and prose dashes are not minus',()=>{
+  const f=fixture();
+  const text=f.run(`textToSpeechFormat('### Способы\\n1. **Сравнение по величине:**\\n- Число — это количество.\\n2. **По разрядам:**')`);
+  assert.doesNotMatch(text,/умножить|минус|[*#]/);
+  assert.match(text,/Пункт 1\. Сравнение/);assert.match(text,/Пункт 2\./);
+});
+test('arithmetic, comparisons, negative and decimal numbers retain meaning',()=>{
+  const f=fixture();
+  for(const [source,expected] of [
+    ['7 - 3 = 4','7 минус 3 равно 4'],['8 : 2 = 4','8 разделить на 2 равно 4'],
+    ['2 * 3 = 6','2 умножить на 3 равно 6'],['-5 + 2 = -3','минус 5 плюс 2 равно минус 3'],
+    ['3 < 5; 5 ≥ 3; 2 ≠ 4','3 меньше 5; 5 больше или равно 3; 2 не равно 4'],
+    ['1.5 / 0.5 = 3','1.5 разделить на 0.5 равно 3'],['6 × 2 ÷ 3','6 умножить на 2 разделить на 3']
+  ]) assert.equal(f.run(`textToSpeechFormat(${JSON.stringify(source)})`),expected);
+  assert.equal(f.run(`speechFragments('Число 1.5 больше 1. Число 2 больше 1.').length`),2);
+  assert.equal(f.run(`speechFragments('Число 1.5 больше 1. Число 2 больше 1.')[0]`),'Число 1.5 больше 1.');
+});
+test('seek while speaking restarts chosen fragment and ignores canceled callbacks',()=>{
+  const f=fixture([{lang:'ru-RU'}]);
+  f.run("currentExplanation='Первое предложение. Второе предложение. Третье предложение.';toggleSpeech()");
+  const old=f.spoken[0];f.run('seekSpeech(2)');
+  assert.equal(f.spoken.at(-1).text,'Третье предложение.');
+  old.onend();old.onerror({error:'interrupted'});assert.equal(f.run('speechIndex'),2);
+  f.run('seekSpeech(0)');assert.equal(f.spoken.at(-1).text,'Первое предложение.');
+  f.spoken.at(-1).onend();assert.equal(f.spoken.at(-1).text,'Второе предложение.');
+});
+test('seek on pause stays silent until Continue; stop clears player',()=>{
+  const f=fixture([{lang:'ru-RU'}]);f.run("currentExplanation='Первое. Второе. Третье.';toggleSpeech();toggleSpeech();seekSpeech(2)");
+  assert.equal(f.spoken.length,1);assert.equal(f.run('speechState'),'paused');
+  f.run('toggleSpeech()');assert.equal(f.spoken.at(-1).text,'Третье.');
+  f.run('stopSpeech()');assert.equal(f.run('speechParts.length'),0);
+  assert.equal(f.elements.get('speech-seek').hidden,true);f.run('seekSpeech(1)');assert.equal(f.spoken.length,2);
 });
 test('speech errors and thrown start show retry instead of success',()=>{
   for(const thrown of [false,true]){
