@@ -457,6 +457,13 @@
         .voice-input-status { color:#dce7ff; padding:8px 10px; font-size:.9rem; }
         #speech-support-message { margin:0 0 8px; }
         #speech-support-notice button { min-height:44px; }
+        .speech-settings { color:#dce7ff; padding:8px 10px; border-top:1px solid #55576b; }
+        .speech-settings summary { cursor:pointer; font-weight:600; padding:6px 0; }
+        .speech-settings-body { display:flex; flex-wrap:wrap; gap:10px; align-items:end; padding-top:10px; max-height:32vh; overflow:auto; }
+        .speech-settings label { display:flex; flex-direction:column; gap:5px; flex:1 1 200px; min-width:0; }
+        .speech-settings select { width:100%; min-width:0; min-height:44px; padding:8px; border-radius:8px; }
+        .speech-settings button { min-height:44px; }
+        .speech-settings-help { flex-basis:100%; margin:0; font-size:.85rem; }
         #voice-input-btn.voice-active { background:#b52f3b; color:#fff; }
         #send-question-btn:disabled { opacity:.55; cursor:default; }
         .topic-item { display:flex; align-items:center; gap:12px; width:100%; border:2px solid transparent; color:#f1f3fa; font-family:inherit; text-align:left; padding:12px; transition:background .15s, border-color .15s; }
@@ -609,6 +616,28 @@
 
                 <div id="exercises-bar" class="exercises-bar" style="display: none;"></div>
 
+                <details id="speech-settings-panel" class="speech-settings" ontoggle="speechSettingsToggled()">
+                    <summary>⚙ Настройки озвучки</summary>
+                    <div class="speech-settings-body">
+                        <label>Русский голос
+                            <select id="speech-voice-select" onchange="saveSpeechSettings()" aria-label="Русский голос"></select>
+                        </label>
+                        <label>Скорость
+                            <select id="speech-rate-select" onchange="saveSpeechSettings()" aria-label="Скорость озвучки">
+                                <option value="0.85">Медленнее — 0,85</option>
+                                <option value="0.95">Чуть медленнее — 0,95</option>
+                                <option value="1">Обычная — 1,0</option>
+                                <option value="1.1">Быстрее — 1,1</option>
+                            </select>
+                        </label>
+                        <button type="button" class="btn btn-secondary" id="speech-preview-btn" onclick="previewSpeechVoice()">Прослушать пример</button>
+                        <button type="button" class="btn btn-danger" id="speech-preview-stop-btn" onclick="stopSpeech()" hidden>⏹ Стоп</button>
+                        <button type="button" class="btn btn-secondary" onclick="refreshSpeechSettings()">Обновить список голосов</button>
+                        <button type="button" class="btn btn-secondary" onclick="resetSpeechSettings()">По умолчанию</button>
+                        <p id="speech-settings-status" class="speech-settings-help" role="status" aria-live="polite"></p>
+                        <p class="speech-settings-help">Голоса зависят от устройства и браузера. Выбор запоминается в этом браузере; в приватном режиме может не сохраниться после его закрытия.</p>
+                    </div>
+                </details>
                 <div id="speech-support-notice" class="voice-input-status" role="status" aria-live="polite" hidden>
                     <p id="speech-support-message"></p>
                     <div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -671,6 +700,7 @@
             document.getElementById('reexplain-btn').disabled = blocked || busy || testMode || !currentExplanation || isListening || Boolean(currentTopic?.assessment_section);
             document.getElementById('start-test-btn').disabled = blocked || busy || isListening || !assessmentReady();
             document.getElementById('speech-toggle-btn').hidden = Boolean(currentTopic?.assessment_section);
+            document.getElementById('speech-settings-panel').hidden = Boolean(currentTopic?.assessment_section);
             document.getElementById('speech-stop-btn').hidden = Boolean(currentTopic?.assessment_section) || speechState === 'idle';
             document.getElementById('speech-toggle-btn').disabled = blocked || !currentExplanation || isListening || speechState === 'checking';
             document.getElementById('speech-retry-btn').disabled = blocked || !currentExplanation || isListening || speechState === 'checking';
@@ -682,6 +712,7 @@
             document.getElementById('send-question-btn').disabled = disableQuestion || isListening;
             document.getElementById('chat-messages').setAttribute('aria-busy',String(isOpeningTopic));
             for (const {button} of topicSpeechControls) button.disabled = blocked || !currentExplanation || isListening || speechState === 'checking';
+            updateSpeechSettingsControls();
             document.querySelectorAll('.difficulty-btn').forEach(button => {
                 button.disabled = blocked || busy || testMode || isListening;
             });
@@ -807,7 +838,109 @@
         const topicSpeechControls = new Set();
         let speechVoiceWait = null;
         let speechStartTimer = null;
+        let speechPreviewActive = false;
+        const SPEECH_SETTINGS_KEY = 'mathTutor.speechPreferences.v1';
+        const SPEECH_RATES = [0.85, 0.95, 1, 1.1];
+        const SPEECH_SAMPLE = 'Координатный луч начинается в точке ноль. Каждое деление обозначает пять единиц. Найдём расстояние между точками пять и пятнадцать. Из пятнадцати вычитаем пять. Получаем десять.';
+        let speechPreferences = readSpeechSettings();
         const SPEECH_BROWSER_HINT = 'Попробуй открыть тьютор в Google Chrome или Microsoft Edge. На iPhone и iPad попробуй Safari. Наличие русского голоса зависит от устройства. Все задания доступны и без озвучки.';
+
+        function readSpeechSettings() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(SPEECH_SETTINGS_KEY) || 'null');
+                return {voice:typeof saved?.voice === 'string' && saved.voice.length < 2000 ? saved.voice : '',
+                    rate:SPEECH_RATES.includes(saved?.rate) ? saved.rate : 0.85};
+            } catch (_) { return {voice:'',rate:0.85}; }
+        }
+
+        function speechVoiceKey(voice) {
+            return JSON.stringify([voice.voiceURI || '',voice.name || '',String(voice.lang || '').trim().replace(/_/g,'-').toLowerCase()]);
+        }
+
+        function russianSpeechVoices() {
+            try {
+                const seen = new Set();
+                return Array.from(speechSynthesis?.getVoices() || []).filter(voice => {
+                    const key = speechVoiceKey(voice);
+                    if (!/^ru(?:-|$)/.test(JSON.parse(key)[2]) || seen.has(key)) return false;
+                    seen.add(key); return true;
+                });
+            } catch (_) { return []; }
+        }
+
+        function updateSpeechSettingsControls() {
+            const button = document.getElementById('speech-preview-btn');
+            button.disabled = !canUseLesson() || isListening || speechState === 'checking' || !russianSpeechVoice();
+            button.textContent = speechPreviewActive && speechState === 'playing' ? '⏸ Пауза примера'
+                : speechPreviewActive && speechState === 'paused' ? '▶ Продолжить пример' : 'Прослушать пример';
+            document.getElementById('speech-preview-stop-btn').hidden = !speechPreviewActive || speechState === 'idle';
+        }
+
+        function renderSpeechSettings() {
+            const select = document.getElementById('speech-voice-select');
+            const voices = russianSpeechVoices();
+            select.replaceChildren();
+            const option = document.createElement('option');
+            option.value = ''; option.textContent = voices.length ? 'Автоматически — русский голос' : 'Русские голоса пока не найдены';
+            select.appendChild(option);
+            for (const voice of voices) {
+                const item = document.createElement('option');
+                item.value = speechVoiceKey(voice); item.textContent = `${voice.name || 'Русский голос'} (${voice.lang})`;
+                select.appendChild(item);
+            }
+            const savedAvailable = voices.some(voice => speechVoiceKey(voice) === speechPreferences.voice);
+            select.value = savedAvailable ? speechPreferences.voice : '';
+            select.disabled = !voices.length;
+            document.getElementById('speech-rate-select').value = String(speechPreferences.rate);
+            document.getElementById('speech-settings-status').textContent = !voices.length
+                ? 'Русский голос не найден. Обнови список или попробуй другой браузер.'
+                : speechPreferences.voice && !savedAvailable
+                    ? 'Сохранённый голос сейчас недоступен. Используется другой доступный русский голос.'
+                    : 'Выбери голос и прослушай пример. Для сравнения сначала меняй только голос, затем скорость.';
+            updateSpeechSettingsControls();
+        }
+
+        function refreshSpeechSettings() {
+            renderSpeechSettings();
+            if (!russianSpeechVoice() && speechSynthesis && typeof speechSynthesis.getVoices === 'function' &&
+                typeof SpeechSynthesisUtterance !== 'undefined' && speechState === 'idle') waitForRussianSpeechVoice();
+        }
+
+        function speechSettingsToggled() {
+            const panel = document.getElementById('speech-settings-panel');
+            if (panel.open) {
+                speechSynthesis?.addEventListener?.('voiceschanged', renderSpeechSettings);
+                refreshSpeechSettings();
+            } else speechSynthesis?.removeEventListener?.('voiceschanged', renderSpeechSettings);
+        }
+
+        function saveSpeechSettings() {
+            stopSpeech();
+            const voice = document.getElementById('speech-voice-select').value;
+            const rate = Number(document.getElementById('speech-rate-select').value);
+            speechPreferences = {voice:russianSpeechVoices().some(v => speechVoiceKey(v) === voice) ? voice : '',
+                rate:SPEECH_RATES.includes(rate) ? rate : 0.85};
+            let saved = true;
+            try { localStorage.setItem(SPEECH_SETTINGS_KEY,JSON.stringify(speechPreferences)); } catch (_) { saved = false; }
+            renderSpeechSettings();
+            document.getElementById('speech-settings-status').textContent = saved
+                ? 'Настройки сохранены в этом браузере.' : 'Выбор применён. Сохранить настройки в этом браузере не удалось.';
+        }
+
+        function resetSpeechSettings() {
+            stopSpeech(); speechPreferences = {voice:'',rate:0.85};
+            let saved = true;
+            try { localStorage.removeItem(SPEECH_SETTINGS_KEY); } catch (_) { saved = false; }
+            renderSpeechSettings();
+            document.getElementById('speech-settings-status').textContent = saved
+                ? 'Восстановлены настройки по умолчанию.' : 'Настройки сброшены для этой страницы. Сохранить сброс не удалось.';
+        }
+
+        function previewSpeechVoice() {
+            if (!canUseLesson() || isListening || speechState === 'checking') return;
+            if (speechPreviewActive && currentUtterance) toggleSpeech();
+            else speakText(SPEECH_SAMPLE,true);
+        }
 
         function showSpeechNotice(message, retryLabel = 'Проверить ещё раз') {
             document.getElementById('speech-support-message').textContent = message;
@@ -816,12 +949,9 @@
         }
 
         function russianSpeechVoice() {
-            try {
-                const voices = Array.from(speechSynthesis.getVoices() || []);
-                const language = voice => String(voice.lang || '').trim().replace(/_/g, '-').toLowerCase();
-                return voices.find(voice => language(voice) === 'ru-ru') ||
-                    voices.find(voice => /^ru(?:-|$)/.test(language(voice))) || null;
-            } catch (_) { return null; }
+            const voices = russianSpeechVoices();
+            return voices.find(voice => speechVoiceKey(voice) === speechPreferences.voice) ||
+                voices.find(voice => String(voice.lang).trim().replace(/_/g,'-').toLowerCase() === 'ru-ru') || voices[0] || null;
         }
 
         function clearSpeechStartTimer() {
@@ -843,6 +973,7 @@
             const finish = available => {
                 if (speechVoiceWait !== pending) return;
                 cleanup(); speechVoiceWait = null; speechState = 'idle';
+                if (document.getElementById('speech-settings-panel').open) renderSpeechSettings();
                 showSpeechNotice(available
                     ? 'Русский голос найден. Нажми «Озвучить тему», чтобы начать.'
                     : 'Русская озвучка недоступна в этом браузере. ' + SPEECH_BROWSER_HINT,
@@ -901,6 +1032,7 @@
             speechVoiceWait = null;
             clearSpeechStartTimer();
             currentUtterance = null;
+            speechPreviewActive = false;
             speechState = 'idle';
             isSpeaking = false;
             if (speechSynthesis) speechSynthesis.cancel();
@@ -909,7 +1041,7 @@
             updateSpeechButton();
         }
 
-        function speakText(text) {
+        function speakText(text, preview = false) {
             if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             stopSpeech();
             if (!speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ||
@@ -919,17 +1051,19 @@
             }
             const voice = russianSpeechVoice();
             if (!voice) { waitForRussianSpeechVoice(); return; }
+            speechPreviewActive = preview;
             const utterance = new SpeechSynthesisUtterance(textToSpeechFormat(text).replace(/[*_#]/g, ''));
             currentUtterance = utterance;
             utterance.voice = voice;
             utterance.lang = String(voice.lang || 'ru-RU').trim().replace(/_/g, '-');
-            utterance.rate = 0.85;
+            utterance.rate = speechPreferences.rate;
             utterance.pitch = 1.1;
             utterance.volume = 1;
             const finish = () => {
                 if (currentUtterance !== utterance) return;
                 clearSpeechStartTimer();
                 currentUtterance = null;
+                speechPreviewActive = false;
                 speechState = 'idle'; isSpeaking = false;
                 updateSpeechButton();
             };
