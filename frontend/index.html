@@ -455,6 +455,8 @@
         button:disabled, input:disabled { opacity:.45; cursor:not-allowed; }
         .btn:disabled:hover { transform:none; filter:none; box-shadow:none; }
         .voice-input-status { color:#dce7ff; padding:8px 10px; font-size:.9rem; }
+        #speech-support-message { margin:0 0 8px; }
+        #speech-support-notice button { min-height:44px; }
         #voice-input-btn.voice-active { background:#b52f3b; color:#fff; }
         #send-question-btn:disabled { opacity:.55; cursor:default; }
         .topic-item { display:flex; align-items:center; gap:12px; width:100%; border:2px solid transparent; color:#f1f3fa; font-family:inherit; text-align:left; padding:12px; transition:background .15s, border-color .15s; }
@@ -607,6 +609,13 @@
 
                 <div id="exercises-bar" class="exercises-bar" style="display: none;"></div>
 
+                <div id="speech-support-notice" class="voice-input-status" role="status" aria-live="polite" hidden>
+                    <p id="speech-support-message"></p>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px">
+                        <button type="button" class="btn btn-secondary" id="speech-retry-btn" onclick="retrySpeech()">Проверить ещё раз</button>
+                        <button type="button" class="btn btn-secondary" id="speech-copy-link-btn" onclick="copyTutorLink()">Скопировать ссылку</button>
+                    </div>
+                </div>
                 <div id="voice-input-status" class="voice-input-status" role="status" aria-live="polite" hidden></div>
                 <div class="chat-input">
                     <input type="text" id="question-input" placeholder="Задай вопрос по математике..." onkeypress="if(event.key==='Enter') askQuestion()">
@@ -663,7 +672,8 @@
             document.getElementById('start-test-btn').disabled = blocked || busy || isListening || !assessmentReady();
             document.getElementById('speech-toggle-btn').hidden = Boolean(currentTopic?.assessment_section);
             document.getElementById('speech-stop-btn').hidden = Boolean(currentTopic?.assessment_section) || speechState === 'idle';
-            document.getElementById('speech-toggle-btn').disabled = blocked || !currentExplanation || isListening;
+            document.getElementById('speech-toggle-btn').disabled = blocked || !currentExplanation || isListening || speechState === 'checking';
+            document.getElementById('speech-retry-btn').disabled = blocked || !currentExplanation || isListening || speechState === 'checking';
             document.getElementById('voice-input-btn').disabled = isListening
                 ? Boolean(typeof voiceSession !== 'undefined' && voiceSession?.stopping)
                 : disableQuestion;
@@ -671,7 +681,7 @@
             document.getElementById('question-input').readOnly = isListening;
             document.getElementById('send-question-btn').disabled = disableQuestion || isListening;
             document.getElementById('chat-messages').setAttribute('aria-busy',String(isOpeningTopic));
-            for (const {button} of topicSpeechControls) button.disabled = blocked || !currentExplanation || isListening;
+            for (const {button} of topicSpeechControls) button.disabled = blocked || !currentExplanation || isListening || speechState === 'checking';
             document.querySelectorAll('.difficulty-btn').forEach(button => {
                 button.disabled = blocked || busy || testMode || isListening;
             });
@@ -795,10 +805,84 @@
         // ========== ГОЛОСОВОЙ ПЕРЕКЛЮЧАТЕЛЬ (ВКЛЮЧИТЬ / СТОП) ==========
         let speechState = 'idle';
         const topicSpeechControls = new Set();
+        let speechVoiceWait = null;
+        let speechStartTimer = null;
+        const SPEECH_BROWSER_HINT = 'Попробуй открыть тьютор в Google Chrome или Microsoft Edge. На iPhone и iPad попробуй Safari. Наличие русского голоса зависит от устройства. Все задания доступны и без озвучки.';
+
+        function showSpeechNotice(message, retryLabel = 'Проверить ещё раз') {
+            document.getElementById('speech-support-message').textContent = message;
+            document.getElementById('speech-retry-btn').textContent = retryLabel;
+            document.getElementById('speech-support-notice').hidden = !message;
+        }
+
+        function russianSpeechVoice() {
+            try {
+                const voices = Array.from(speechSynthesis.getVoices() || []);
+                const language = voice => String(voice.lang || '').trim().replace(/_/g, '-').toLowerCase();
+                return voices.find(voice => language(voice) === 'ru-ru') ||
+                    voices.find(voice => /^ru(?:-|$)/.test(language(voice))) || null;
+            } catch (_) { return null; }
+        }
+
+        function clearSpeechStartTimer() {
+            if (speechStartTimer !== null) clearTimeout(speechStartTimer);
+            speechStartTimer = null;
+        }
+
+        function waitForRussianSpeechVoice() {
+            speechState = 'checking';
+            showSpeechNotice('Проверяем доступность русской озвучки…');
+            const pending = {timer:null, poll:null, changed:null};
+            const cleanup = () => {
+                clearTimeout(pending.timer);
+                clearTimeout(pending.poll);
+                speechSynthesis.removeEventListener?.('voiceschanged', pending.changed);
+            };
+            pending.cancel = cleanup;
+            speechVoiceWait = pending;
+            const finish = available => {
+                if (speechVoiceWait !== pending) return;
+                cleanup(); speechVoiceWait = null; speechState = 'idle';
+                showSpeechNotice(available
+                    ? 'Русский голос найден. Нажми «Озвучить тему», чтобы начать.'
+                    : 'Русская озвучка недоступна в этом браузере. ' + SPEECH_BROWSER_HINT,
+                    available ? 'Озвучить тему' : 'Проверить ещё раз');
+                updateSpeechButton();
+            };
+            const check = () => {
+                if (speechVoiceWait !== pending) return;
+                if (russianSpeechVoice()) finish(true);
+            };
+            pending.changed = check;
+            speechSynthesis.addEventListener?.('voiceschanged', check);
+            const poll = () => {
+                check();
+                if (speechVoiceWait === pending) pending.poll = setTimeout(poll, 150);
+            };
+            pending.timer = setTimeout(() => finish(Boolean(russianSpeechVoice())), 3000);
+            pending.poll = setTimeout(poll, 150);
+            updateSpeechButton();
+            check();
+        }
+
+        function retrySpeech() {
+            if (canUseLesson() && currentExplanation && speechState !== 'checking') speakText(currentExplanation);
+        }
+
+        async function copyTutorLink() {
+            const button = document.getElementById('speech-copy-link-btn');
+            try {
+                if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                await navigator.clipboard.writeText(window.location.href);
+                button.textContent = 'Ссылка скопирована';
+            } catch (_) {
+                button.textContent = 'Скопируй ссылку из адресной строки';
+            }
+        }
 
         function updateSpeechButton() {
             const active = speechState !== 'idle';
-            const label = speechState === 'playing' ? '⏸ Пауза' : speechState === 'paused' ? '▶ Продолжить' : '🔊 Озвучить тему';
+            const label = speechState === 'checking' ? '⏳ Проверяем озвучку…' : speechState === 'playing' ? '⏸ Пауза' : speechState === 'paused' ? '▶ Продолжить' : '🔊 Озвучить тему';
             const controls = [{button: document.getElementById('speech-toggle-btn'), stop: document.getElementById('speech-stop-btn')}, ...topicSpeechControls];
             for (const {button, stop} of controls) {
                 if (!button) continue;
@@ -813,28 +897,38 @@
 
         function stopSpeech() {
             // Invalidate callbacks before cancel(), which can dispatch late events.
+            if (speechVoiceWait) speechVoiceWait.cancel();
+            speechVoiceWait = null;
+            clearSpeechStartTimer();
             currentUtterance = null;
             speechState = 'idle';
             isSpeaking = false;
             if (speechSynthesis) speechSynthesis.cancel();
+            showSpeechNotice('');
+            document.getElementById('speech-copy-link-btn').textContent = 'Скопировать ссылку';
             updateSpeechButton();
         }
 
         function speakText(text) {
             if (typeof cancelVoiceInput === 'function') cancelVoiceInput();
             stopSpeech();
-            if (!speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-                addMessage('system', 'В этом браузере озвучка недоступна.');
+            if (!speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined' ||
+                typeof speechSynthesis.getVoices !== 'function' || typeof speechSynthesis.speak !== 'function') {
+                showSpeechNotice('Этот браузер не поддерживает озвучку темы. ' + SPEECH_BROWSER_HINT);
                 return;
             }
+            const voice = russianSpeechVoice();
+            if (!voice) { waitForRussianSpeechVoice(); return; }
             const utterance = new SpeechSynthesisUtterance(textToSpeechFormat(text).replace(/[*_#]/g, ''));
             currentUtterance = utterance;
-            utterance.lang = 'ru-RU';
+            utterance.voice = voice;
+            utterance.lang = String(voice.lang || 'ru-RU').trim().replace(/_/g, '-');
             utterance.rate = 0.85;
             utterance.pitch = 1.1;
             utterance.volume = 1;
             const finish = () => {
                 if (currentUtterance !== utterance) return;
+                clearSpeechStartTimer();
                 currentUtterance = null;
                 speechState = 'idle'; isSpeaking = false;
                 updateSpeechButton();
@@ -843,7 +937,7 @@
             utterance.onerror = event => {
                 if (currentUtterance !== utterance) return;
                 finish();
-                if (!['canceled','interrupted'].includes(event.error)) addMessage('system', 'Не удалось озвучить тему. Попробуй ещё раз.');
+                if (!['canceled','interrupted'].includes(event.error)) showSpeechNotice('Не получилось запустить озвучку. Попробуй ещё раз. Если ошибка повторяется: ' + SPEECH_BROWSER_HINT, 'Попробовать ещё раз');
             };
             utterance.onpause = () => {
                 if (currentUtterance !== utterance) return;
@@ -853,15 +947,23 @@
                 if (currentUtterance !== utterance) return;
                 speechState = 'playing'; updateSpeechButton();
             };
-            const voice = speechSynthesis.getVoices().find(v => v.lang === 'ru-RU');
-            if (voice) utterance.voice = voice;
+            utterance.onstart = () => {
+                if (currentUtterance === utterance) clearSpeechStartTimer();
+            };
             speechState = 'playing'; isSpeaking = true;
             updateSpeechButton();
+            if (typeof setTimeout === 'function') speechStartTimer = setTimeout(() => {
+                if (currentUtterance !== utterance) return;
+                finish();
+                speechSynthesis.cancel();
+                showSpeechNotice('Не получилось запустить озвучку. Нажми «Попробовать ещё раз». Если ошибка повторяется: ' + SPEECH_BROWSER_HINT, 'Попробовать ещё раз');
+            }, 7000);
             try { speechSynthesis.speak(utterance); }
             catch (_) { utterance.onerror({error:'unavailable'}); }
         }
 
         function toggleSpeech() {
+            if (speechState === 'checking') return;
             if (speechState === 'playing' && currentUtterance) {
                 speechSynthesis.pause(); speechState = 'paused';
             } else if (speechState === 'paused' && currentUtterance) {
@@ -1753,7 +1855,6 @@
             }
         }
 
-        if (speechSynthesis) speechSynthesis.getVoices();
     </script>
     <script>initTutorAvatar();</script>
     <script src="history.js"></script>

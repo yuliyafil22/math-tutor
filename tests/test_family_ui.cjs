@@ -41,6 +41,7 @@ context.SpeechSynthesisUtterance = function(text) {this.text = text;};
 const spoken = [];
 let pauses = 0, resumes = 0;
 Object.assign(context.window.speechSynthesis, {
+  getVoices() {return [{name:'Test Russian',lang:'ru-RU'}];},
   speak(u) {spoken.push(u);}, pause() {pauses++;}, resume() {resumes++;},
 });
 const lower = element(), lowerStop = element();
